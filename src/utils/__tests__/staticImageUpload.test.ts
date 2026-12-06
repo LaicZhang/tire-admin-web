@@ -54,7 +54,7 @@ describe("uploadStaticImage", () => {
     const result = await uploadStaticImage(image(), { type: 2 });
 
     expect(result.uid).toBe("uid-1");
-    expect(mocks.check).toHaveBeenCalledWith("hash-1", 2);
+    expect(mocks.check).toHaveBeenCalledWith("hash-1", 2, "png");
     expect(mocks.upload).not.toHaveBeenCalled();
   });
 

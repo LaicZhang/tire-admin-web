@@ -24,12 +24,19 @@ export interface StaticImageEntity {
   deleteAt?: string | null;
 }
 
-export async function checkStaticImageApi(hash: string, type?: number) {
+export async function checkStaticImageApi(
+  hash: string,
+  type?: number,
+  ext?: string
+) {
+  const params: Record<string, string | number> = {};
+  if (type !== undefined) params.type = type;
+  if (ext !== undefined) params.ext = ext;
   return await http.request<CommonResult<StaticImageEntity | null>>(
     "get",
     baseUrlApi(`${prefix}/check/${hash}`),
     {
-      params: type === undefined ? undefined : { type }
+      params: Object.keys(params).length ? params : undefined
     }
   );
 }

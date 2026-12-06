@@ -89,9 +89,12 @@ export async function uploadStaticImage(
   options: UploadStaticImageOptions
 ): Promise<StaticImageEntity> {
   const hash = await getFileContentMd5(file);
+  const lastDot = file.name?.lastIndexOf(".") ?? -1;
+  const ext =
+    lastDot > 0 ? file.name.slice(lastDot + 1).toLowerCase() : undefined;
 
   try {
-    const hit = await checkStaticImageApi(hash, options.type);
+    const hit = await checkStaticImageApi(hash, options.type, ext);
     if (
       hit.code === 200 &&
       hit.data &&
