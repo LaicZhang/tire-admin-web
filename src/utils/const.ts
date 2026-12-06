@@ -22,11 +22,17 @@ export enum ALL_LIST {
   position = "all_positions"
 }
 
+/** 与 be-core `StaticImageTypeEnum` 保持一致（2026-12-06 补齐敏感类型 5~8）。 */
 export enum StaticImageTypeEnum {
   AVATAR = 1,
   COVER = 2,
   LOGO = 3,
-  DRIVER = 4
+  DRIVER = 4,
+  ID_CARD = 5,
+  IOU = 6,
+  LIVE = 7,
+  /** 理赔附件（私有，url 恒为 null，需走 s4-link） */
+  CLAIM = 8
 }
 
 export enum ORDER_TYPE {

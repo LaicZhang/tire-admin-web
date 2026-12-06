@@ -1,4 +1,8 @@
-import { checkStaticImageApi, uploadStaticImageApi } from "@/api/static";
+import {
+  checkStaticImageApi,
+  getStaticImageS4LinkApi,
+  uploadStaticImageApi
+} from "@/api/static";
 import type { StaticImageEntity } from "@/api/static";
 import { getFileContentMd5 } from "@/utils/security";
 
@@ -28,6 +32,42 @@ export function resolveStaticImageUrl(
   return `${origin}${url.startsWith("/") ? url : `/${url}`}`;
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * 敏感图附件的展示地址解析。
+ *
+ * - UID（UUID，新契约）：调 `GET /static/s4-link/:uid` 换短期签名链接；
+ * - `hash.ext`（存量）：按公开 `/uploads/cover/` 拼接，仅兼容老数据。
+ *
+ * 解析失败返回空串，调用方跳过该图即可，不阻塞整个列表。
+ */
+export async function resolveSensitiveAttachmentUrl(
+  value: string
+): Promise<string> {
+  const trimmed = String(value ?? "").trim();
+  if (!trimmed) return "";
+
+  if (!UUID_RE.test(trimmed)) {
+    const dot = trimmed.lastIndexOf(".");
+    if (dot <= 0 || dot === trimmed.length - 1) return "";
+    const serverUrl = String(import.meta.env.VITE_SERVER_URL ?? "")
+      .trim()
+      .replace(/\/+$/, "")
+      .replace(API_ORIGIN_SUFFIX_RE, "");
+    return `${serverUrl}/uploads/cover/${trimmed}`;
+  }
+
+  try {
+    const res = await getStaticImageS4LinkApi(trimmed);
+    if (res.code !== 200 || !res.data) return "";
+    return resolveStaticImageUrl({ url: res.data });
+  } catch {
+    return "";
+  }
+}
+
 export interface UploadStaticImageOptions {
   /** StaticImageTypeEnum 数值。 */
   type: number;
@@ -38,11 +78,11 @@ export interface UploadStaticImageOptions {
 /**
  * 图片上传（含秒传）。
  *
- * 秒传流程：先算内容 MD5 → `GET /static/check/:hash` → 命中且 `type` 一致才复用；
+ * 秒传流程：先算内容 MD5 → `GET /static/check/:hash?type=` → 命中即复用；
  * 未命中再走 `POST /static`，只传 `file` + `type` + `hash`（hash 供服务端二次校验）。
  *
- * 注意：`check` 只按 `companyId + uploaderId + hash` 命中，不区分 `type`，
- * 因此复用前必须自行比对类型，否则会把封面当头像、把头像当封面用。
+ * `check` 传入 `type` 由服务端过滤；本地仍比对一次 type 作为纵深防御，
+ * 兼容尚未支持 type 参数的服务端版本，避免把封面当头像复用。
  */
 export async function uploadStaticImage(
   file: File,
@@ -51,7 +91,7 @@ export async function uploadStaticImage(
   const hash = await getFileContentMd5(file);
 
   try {
-    const hit = await checkStaticImageApi(hash);
+    const hit = await checkStaticImageApi(hash, options.type);
     if (
       hit.code === 200 &&
       hit.data &&

@@ -24,10 +24,13 @@ export interface StaticImageEntity {
   deleteAt?: string | null;
 }
 
-export async function checkStaticImageApi(hash: string) {
+export async function checkStaticImageApi(hash: string, type?: number) {
   return await http.request<CommonResult<StaticImageEntity | null>>(
     "get",
-    baseUrlApi(`${prefix}/check/${hash}`)
+    baseUrlApi(`${prefix}/check/${hash}`),
+    {
+      params: type === undefined ? undefined : { type }
+    }
   );
 }
 
@@ -50,6 +53,14 @@ export async function uploadStaticImageApi(
         }
       }
     }
+  );
+}
+
+/** 敏感图片：用 StaticImage UID 换取短期签名链接（默认 600s / 敏感 900s）。 */
+export async function getStaticImageS4LinkApi(uid: string) {
+  return await http.request<CommonResult<string>>(
+    "get",
+    baseUrlApi(`${prefix}/s4-link/${uid}`)
   );
 }
 

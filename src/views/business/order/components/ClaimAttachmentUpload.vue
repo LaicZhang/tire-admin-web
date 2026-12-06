@@ -3,14 +3,15 @@ import { computed, ref, watch } from "vue";
 import type { UploadRequestOptions, UploadUserFile } from "element-plus";
 import { ElMessageBox } from "element-plus";
 import {
-  resolveStaticImageUrl,
+  resolveSensitiveAttachmentUrl,
   uploadStaticImage
 } from "@/utils/staticImageUpload";
 import {
+  DEFAULT_MAX_UPLOAD_BYTES,
   validateFile,
   type FileTypeConfig
 } from "@/composables/useFileValidation";
-import { BaseImagePath, StaticImageTypeEnum, message } from "@/utils";
+import { StaticImageTypeEnum, message } from "@/utils";
 import { toUploadProgressEvent } from "@/utils/uploadProgress";
 
 const props = withDefaults(
@@ -42,36 +43,37 @@ const imageConfig: FileTypeConfig = {
     "image/bmp"
   ],
   extensions: /\.(png|jpg|jpeg|gif|webp|bmp)$/i,
-  maxSize: 10 * 1024 * 1024,
+  maxSize: DEFAULT_MAX_UPLOAD_BYTES,
   errorMessages: {
     invalidType: "仅支持 png、jpg、jpeg、gif、webp、bmp 格式图片",
     tooLarge: "单张图片大小不能超过 10MB"
   }
 };
 
-function toAttachmentValue(input: { hash: string; ext: string }) {
-  return `${input.hash}.${input.ext}`;
+/**
+ * 附件值契约：新值存 StaticImage UID（UUID），后端 FILE-001 校验要求私有类型 + UID。
+ * 存量 `hash.ext` 仍能展示（见 resolveSensitiveAttachmentUrl），但不再产生新值。
+ */
+function toAttachmentValue(input: { uid: string }) {
+  return input.uid;
 }
 
-function toAttachmentUrl(value: string, url?: string | null) {
-  if (url) return url;
-  if (/^https?:\/\//i.test(value)) return value;
-  return `${BaseImagePath}${value}`;
-}
-
-function syncFileList(next: string[]) {
+async function syncFileList(next: string[]) {
+  const urls = await Promise.all(
+    next.map(value => resolveSensitiveAttachmentUrl(value))
+  );
   fileList.value = next.map((value, index) => ({
     uid: index + 1,
     name: value,
     status: "success",
-    url: toAttachmentUrl(value)
+    url: urls[index] || ""
   }));
 }
 
 watch(
   () => props.modelValue,
   next => {
-    syncFileList(Array.isArray(next) ? next : []);
+    void syncFileList(Array.isArray(next) ? next : []);
   },
   { immediate: true }
 );
@@ -126,7 +128,7 @@ const handleUploadRequest = async (options: UploadRequestOptions) => {
   const file = options.file as File;
   try {
     const data = await uploadStaticImage(file, {
-      type: StaticImageTypeEnum.COVER,
+      type: StaticImageTypeEnum.CLAIM,
       onProgress: progress => {
         options.onProgress?.(toUploadProgressEvent(progress));
       }
@@ -137,7 +139,7 @@ const handleUploadRequest = async (options: UploadRequestOptions) => {
   }
 };
 
-function handleUploadSuccess(
+async function handleUploadSuccess(
   response: {
     code: number;
     msg?: string;
@@ -156,8 +158,8 @@ function handleUploadSuccess(
   }
   const value = toAttachmentValue(response.data);
   uploadFile.name = value;
-  uploadFile.url =
-    resolveStaticImageUrl(response.data) || toAttachmentUrl(value);
+  // CLAIM 为敏感图，url 恒为 null，必须换签名链接。
+  uploadFile.url = await resolveSensitiveAttachmentUrl(value);
   const current = props.modelValue ?? [];
   if (!current.includes(value)) {
     emitNext([...current, value]);

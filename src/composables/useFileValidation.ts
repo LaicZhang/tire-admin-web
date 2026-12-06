@@ -7,6 +7,16 @@ import { message } from "@/utils/message";
 import type { UploadFile, UploadRawFile } from "element-plus";
 
 /**
+ * 前端上传体积预检默认值（10MB），与 be-core `DEFAULT_MAX_UPLOAD_BYTES` 同口径。
+ *
+ * 注意：后端权威上限来自系统设置 `ops.maxFileSizeBytes`（可运行时调整），
+ * 本常量只用于 UX 预检；最终以下载/上传接口的 400 响应为准。
+ * 不在此处读取系统设置，是因为 `GET /system-setting/group/:group`
+ * 需要 `get/system-setting` 权限，普通上传用户通常没有。
+ */
+export const DEFAULT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+/**
  * 文件校验结果
  */
 export interface FileValidationResult {
@@ -42,7 +52,7 @@ export const FileTypePresets = {
       "application/vnd.ms-excel"
     ],
     extensions: /\.(xlsx|xls)$/i,
-    maxSize: 10 * 1024 * 1024, // 10MB
+    maxSize: DEFAULT_MAX_UPLOAD_BYTES,
     errorMessages: {
       invalidType: "请上传 Excel 文件（.xlsx 或 .xls）",
       tooLarge: "文件大小不能超过 10MB"
@@ -57,7 +67,7 @@ export const FileTypePresets = {
       "text/csv"
     ],
     extensions: /\.(xlsx|xls|csv)$/i,
-    maxSize: 10 * 1024 * 1024, // 10MB
+    maxSize: DEFAULT_MAX_UPLOAD_BYTES,
     errorMessages: {
       invalidType: "请上传 Excel 或 CSV 文件",
       tooLarge: "文件大小不能超过 10MB"
@@ -74,7 +84,7 @@ export const FileTypePresets = {
       "image/webp"
     ],
     extensions: /\.(png|jpg|jpeg|gif|webp)$/i,
-    maxSize: 10 * 1024 * 1024, // 10MB
+    maxSize: DEFAULT_MAX_UPLOAD_BYTES,
     errorMessages: {
       invalidType: "请上传图片文件（PNG、JPG、JPEG、GIF、WEBP）",
       tooLarge: "图片大小不能超过 10MB"
@@ -85,7 +95,7 @@ export const FileTypePresets = {
   pdf: {
     mimeTypes: ["application/pdf"],
     extensions: /\.pdf$/i,
-    maxSize: 10 * 1024 * 1024, // 10MB
+    maxSize: DEFAULT_MAX_UPLOAD_BYTES,
     errorMessages: {
       invalidType: "请上传 PDF 文件",
       tooLarge: "文件大小不能超过 10MB"
@@ -140,7 +150,7 @@ export function validateFile(
   }
 
   // 校验文件大小
-  const maxSize = config.maxSize ?? 10 * 1024 * 1024; // 默认 10MB
+  const maxSize = config.maxSize ?? DEFAULT_MAX_UPLOAD_BYTES;
   if (file.size > maxSize) {
     const errorMsg =
       config.errorMessages?.tooLarge ||

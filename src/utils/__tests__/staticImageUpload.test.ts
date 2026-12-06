@@ -3,19 +3,25 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   check: vi.fn(),
   upload: vi.fn(),
+  s4Link: vi.fn(),
   md5: vi.fn(async () => "hash-1")
 }));
 
 vi.mock("@/api/static", () => ({
   checkStaticImageApi: mocks.check,
-  uploadStaticImageApi: mocks.upload
+  uploadStaticImageApi: mocks.upload,
+  getStaticImageS4LinkApi: mocks.s4Link
 }));
 
 vi.mock("@/utils/security", () => ({
   getFileContentMd5: mocks.md5
 }));
 
-import { resolveStaticImageUrl, uploadStaticImage } from "../staticImageUpload";
+import {
+  resolveSensitiveAttachmentUrl,
+  resolveStaticImageUrl,
+  uploadStaticImage
+} from "../staticImageUpload";
 
 const image = (name = "cover.png") =>
   new File([new Uint8Array([1, 2, 3])], name, { type: "image/png" });
@@ -48,7 +54,7 @@ describe("uploadStaticImage", () => {
     const result = await uploadStaticImage(image(), { type: 2 });
 
     expect(result.uid).toBe("uid-1");
-    expect(mocks.check).toHaveBeenCalledWith("hash-1");
+    expect(mocks.check).toHaveBeenCalledWith("hash-1", 2);
     expect(mocks.upload).not.toHaveBeenCalled();
   });
 
@@ -106,6 +112,38 @@ describe("uploadStaticImage", () => {
     await expect(uploadStaticImage(image(), { type: 2 })).rejects.toThrow(
       "图片格式不支持"
     );
+  });
+});
+
+describe("resolveSensitiveAttachmentUrl", () => {
+  const UID = "0192f3a4-8c34-7d21-9abc-0123456789ab";
+
+  beforeEach(() => {
+    mocks.s4Link.mockReset();
+  });
+
+  it("exchanges a UID for a signed link", async () => {
+    mocks.s4Link.mockResolvedValueOnce({
+      code: 200,
+      msg: "success",
+      data: "https://s4.example/claim/x.png?token=t"
+    });
+    const url = await resolveSensitiveAttachmentUrl(UID);
+    expect(mocks.s4Link).toHaveBeenCalledWith(UID);
+    expect(url).toBe("https://s4.example/claim/x.png?token=t");
+  });
+
+  it("falls back to the public cover path for legacy hash.ext values", async () => {
+    vi.stubEnv("VITE_SERVER_URL", "https://api.example.com/api/v1");
+    const url = await resolveSensitiveAttachmentUrl("abc123.png");
+    expect(mocks.s4Link).not.toHaveBeenCalled();
+    expect(url).toBe("https://api.example.com/uploads/cover/abc123.png");
+    vi.unstubAllEnvs();
+  });
+
+  it("returns empty string when the signed link fails", async () => {
+    mocks.s4Link.mockRejectedValueOnce(new Error("network"));
+    expect(await resolveSensitiveAttachmentUrl(UID)).toBe("");
   });
 });
 
