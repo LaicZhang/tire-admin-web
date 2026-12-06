@@ -10,16 +10,11 @@ import type {
 } from "../types.d";
 import type { createPendingQueue } from "../pending-queue";
 import { authWhiteList } from "./auth";
+import { createTokenRefreshCoordinator } from "../token-refresh-coordinator";
 
 type CookieAuthConfig = InternalPureHttpRequestConfig & {
   __cookieAuthRetry?: boolean;
 };
-
-function logoutViaUserStore(): void {
-  void import("@/store/modules/user").then(mod => {
-    mod.useUserStoreHook().logOut();
-  });
-}
 
 export interface CookieAuthInterceptorOptions {
   pendingQueue: ReturnType<typeof createPendingQueue>;
@@ -42,10 +37,19 @@ export const createCookieAuthInterceptor = (
     refreshUrl = "/api/v1/auth/refresh-token",
     onLogout
   } = options;
+  let httpInstance: AxiosInstance | undefined;
 
-  const state: CookieAuthInterceptorState = {
-    isRefreshing: false
-  };
+  const coordinator = createTokenRefreshCoordinator({
+    pendingQueue,
+    onLogout,
+    refresh: async () => {
+      await httpInstance!.request({
+        method: "post",
+        url: refreshUrl,
+        skipAuth: true
+      } as PureHttpRequestConfig);
+    }
+  });
 
   const responseErrorInterceptor = async (
     error: PureHttpError,
@@ -54,49 +58,32 @@ export const createCookieAuthInterceptor = (
     const originalConfig = error.config as CookieAuthConfig | undefined;
     const status = error.response?.status;
 
-    // 仅处理 401 且非白名单、非重试的请求
     if (
-      status === 401 &&
-      originalConfig &&
-      !originalConfig.skipAuth &&
-      !authWhiteList.includes(originalConfig.url ?? "") &&
-      !originalConfig.__cookieAuthRetry
+      status !== 401 ||
+      !originalConfig ||
+      originalConfig.skipAuth ||
+      authWhiteList.includes(originalConfig.url ?? "") ||
+      originalConfig.__cookieAuthRetry
     ) {
-      originalConfig.__cookieAuthRetry = true;
-
-      // 并发请求时加入队列等待
-      if (state.isRefreshing) {
-        return pendingQueue
-          .enqueue(originalConfig as PureHttpRequestConfig)
-          .then(config => instance.request(config as CookieAuthConfig));
-      }
-
-      state.isRefreshing = true;
-
-      try {
-        await instance.request({
-          method: "post",
-          url: refreshUrl,
-          skipAuth: true
-        } as PureHttpRequestConfig);
-
-        pendingQueue.resolveAll(config => config);
-        return instance.request(originalConfig);
-      } catch (refreshError) {
-        pendingQueue.rejectAll(refreshError);
-        (onLogout ?? logoutViaUserStore)();
-        return Promise.reject(refreshError);
-      } finally {
-        state.isRefreshing = false;
-      }
+      return Promise.reject(error);
     }
 
-    return Promise.reject(error);
+    originalConfig.__cookieAuthRetry = true;
+    httpInstance = instance;
+
+    if (coordinator.state.isRefreshing) {
+      return pendingQueue
+        .enqueue(originalConfig as PureHttpRequestConfig)
+        .then(config => instance.request(config as CookieAuthConfig));
+    }
+
+    await coordinator.refreshOnce();
+    return instance.request(originalConfig);
   };
 
   return {
     responseErrorInterceptor,
-    state
+    state: coordinator.state
   };
 };
 

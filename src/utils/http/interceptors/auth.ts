@@ -10,12 +10,10 @@ import {
 import type { PureHttpRequestConfig } from "../types.d";
 import type { createPendingQueue } from "../pending-queue";
 import { getToken, formatToken } from "@/utils/auth";
-
-function logoutViaUserStore(): void {
-  void import("@/store/modules/user").then(mod => {
-    mod.useUserStoreHook().logOut();
-  });
-}
+import {
+  createTokenRefreshCoordinator,
+  logoutViaUserStore
+} from "../token-refresh-coordinator";
 
 async function refreshAccessToken(refreshToken: string): Promise<string> {
   const store = (await import("@/store/modules/user")).useUserStoreHook();
@@ -42,9 +40,21 @@ export interface AuthInterceptorState {
  * 创建 Bearer Token 认证请求拦截器
  */
 export const createAuthInterceptor = (options: AuthInterceptorOptions) => {
-  const state: AuthInterceptorState = {
-    isRefreshing: false
-  };
+  let pendingRefreshToken = "";
+  let refreshedToken = "";
+
+  const coordinator = createTokenRefreshCoordinator({
+    pendingQueue: options.pendingQueue,
+    onLogout: options.onLogout,
+    refresh: async () => {
+      refreshedToken = await refreshAccessToken(pendingRefreshToken);
+    },
+    onSuccess: config => {
+      config.headers = AxiosHeaders.from(config.headers as never);
+      config.headers["Authorization"] = formatToken(refreshedToken);
+      return config;
+    }
+  });
 
   const requestInterceptor = async (
     config: InternalAxiosRequestConfig & PureHttpRequestConfig
@@ -72,28 +82,9 @@ export const createAuthInterceptor = (options: AuthInterceptorOptions) => {
       return Promise.reject(new Error("登录已过期，请重新登录"));
     }
 
-    // Token 过期：将当前请求加入等待队列，等待刷新完成后重试
-    if (!state.isRefreshing) {
-      state.isRefreshing = true;
-      void refreshAccessToken(data.refreshToken)
-        .then(res => {
-          const token = res;
-          options.pendingQueue.resolveAll(pendingConfig => {
-            pendingConfig.headers = AxiosHeaders.from(
-              pendingConfig.headers as never
-            );
-            pendingConfig.headers["Authorization"] = formatToken(token);
-            return pendingConfig;
-          });
-        })
-        .catch(error => {
-          options.pendingQueue.rejectAll(error);
-          (options.onLogout ?? logoutViaUserStore)();
-        })
-        .finally(() => {
-          state.isRefreshing = false;
-        });
-    }
+    // AUDIT LR-11: single-flight refresh + queued replay handled by coordinator.
+    pendingRefreshToken = data.refreshToken;
+    void coordinator.refreshOnce().catch(() => undefined);
 
     return options.pendingQueue.enqueue(config) as Promise<
       InternalAxiosRequestConfig & PureHttpRequestConfig
@@ -102,7 +93,7 @@ export const createAuthInterceptor = (options: AuthInterceptorOptions) => {
 
   return {
     requestInterceptor,
-    state
+    state: coordinator.state
   };
 };
 

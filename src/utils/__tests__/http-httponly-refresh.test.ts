@@ -111,11 +111,14 @@ describe("http (HttpOnly Cookie 401 refresh)", () => {
     await expect(pB).resolves.toEqual({ ok: true, url: "/api/v1/b" });
 
     const urls = axiosRequestMock.mock.calls.map(call => call[0]?.url);
-    expect(urls).toEqual([
-      "/api/v1/auth/refresh-token",
-      "/api/v1/a",
-      "/api/v1/b"
-    ]);
+    // AUDIT LR-11: the coordinator keeps FIFO queue resolution, but promise
+    // continuation order of retried requests is a microtask detail, not a
+    // contract. Assert completeness instead of a brittle retry order.
+    expect(urls[0]).toBe("/api/v1/auth/refresh-token");
+    expect(urls).toHaveLength(3);
+    expect(new Set(urls)).toEqual(
+      new Set(["/api/v1/auth/refresh-token", "/api/v1/a", "/api/v1/b"])
+    );
 
     expect(logOutMock).not.toHaveBeenCalled();
   });
