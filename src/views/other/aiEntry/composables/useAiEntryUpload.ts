@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { message } from "@/utils/message";
 import {
+  DEFAULT_MAX_UPLOAD_BYTES,
   validateFile,
   type FileTypeConfig
 } from "@/composables/useFileValidation";
@@ -29,7 +30,7 @@ export function useAiEntryUpload() {
     const imageConfig: FileTypeConfig = {
       mimeTypes: ["image/png", "image/jpeg", "image/jpg"],
       extensions: /\.(png|jpg|jpeg)$/i,
-      maxSize: 10 * 1024 * 1024,
+      maxSize: DEFAULT_MAX_UPLOAD_BYTES,
       errorMessages: {
         invalidType: "仅支持 png、jpg、jpeg 格式图片",
         tooLarge: "单张图片大小不能超过 10MB"
@@ -76,7 +77,7 @@ export function useAiEntryUpload() {
         "application/vnd.ms-excel"
       ],
       extensions: /\.(txt|pdf|xlsx|xls)$/i,
-      maxSize: 10 * 1024 * 1024,
+      maxSize: DEFAULT_MAX_UPLOAD_BYTES,
       errorMessages: {
         invalidType: "仅支持 TXT、PDF、Excel 格式文件",
         tooLarge: "文件大小不能超过 10MB"

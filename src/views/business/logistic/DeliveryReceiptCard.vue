@@ -4,6 +4,7 @@ import { createDeliveryReceiptApi } from "@/api";
 import { StaticImageTypeEnum, message } from "@/utils";
 import { toUploadProgressEvent } from "@/utils/uploadProgress";
 import {
+  DEFAULT_MAX_UPLOAD_BYTES,
   validateFile,
   type FileTypeConfig
 } from "@/composables/useFileValidation";
@@ -55,7 +56,7 @@ const imageConfig: FileTypeConfig = {
     "image/bmp"
   ],
   extensions: /\.(png|jpg|jpeg|gif|webp|bmp)$/i,
-  maxSize: 10 * 1024 * 1024,
+  maxSize: DEFAULT_MAX_UPLOAD_BYTES,
   errorMessages: {
     invalidType: "仅支持 png、jpg、jpeg、gif、webp、bmp 格式图片",
     tooLarge: "单张图片大小不能超过 10MB"
