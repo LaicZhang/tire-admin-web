@@ -48,6 +48,11 @@ export default ({ mode, command }: ConfigEnv): UserConfigExport => {
             "/api/v1": {
               target: proxyTarget,
               changeOrigin: true
+            },
+            // 图片上传响应里的 url 是 /uploads/... 相对路径，开发环境同样转发到后端
+            "/uploads": {
+              target: proxyTarget,
+              changeOrigin: true
             }
           },
           // 预热文件以提前转换和缓存结果，降低启动期间的初始页面加载时长并防止转换瀑布

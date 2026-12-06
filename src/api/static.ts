@@ -6,8 +6,10 @@ import type { AxiosProgressEvent } from "axios";
 const prefix = "/static";
 
 export interface StaticImageEntity {
-  id: number;
+  /** 后端仍返回自增 id，但契约以 uid 为准，不要依赖它。 */
+  id?: number;
   uid: string;
+  type: number;
   hash: string;
   ext: string;
   mimetype: string;
@@ -15,6 +17,11 @@ export interface StaticImageEntity {
   width?: number | null;
   height?: number | null;
   filename?: string;
+  desc?: string | null;
+  /** 服务端派生：普通图片为 `/uploads/...`，敏感图片为 `null`。 */
+  url?: string | null;
+  createdAt?: string | null;
+  deleteAt?: string | null;
 }
 
 export async function checkStaticImageApi(hash: string) {
