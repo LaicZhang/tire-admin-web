@@ -4,13 +4,13 @@ import Motion from "../utils/motion";
 import { message } from "@/utils/message";
 import { updateRules } from "../utils/rule";
 import type { FormInstance } from "element-plus";
-import { useCaptchaCode } from "../utils/captchaCode";
-import { useCaptcha } from "../composables/useLoginForm";
+import { useSmsVerification } from "../composables/useSmsVerification";
 import { useUserStoreHook } from "@/store/modules/user";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import Lock from "~icons/ri/lock-fill";
 import Iphone from "~icons/ep/iphone";
-import { forgetPasswordApi, getVerifyCodeApi } from "@/api";
+import { forgetPasswordApi } from "@/api";
+import { VerifyTypeEnum } from "@/api/verify";
 
 const loading = ref(false);
 const ruleForm = reactive({
@@ -21,9 +21,8 @@ const ruleForm = reactive({
   repeatPassword: ""
 });
 const ruleFormRef = ref<FormInstance>();
-const captchaCodeCtl = useCaptchaCode();
-const { isDisabled, text } = captchaCodeCtl;
-const { captchaUrl, refreshCaptcha } = useCaptcha();
+const { captchaUrl, refreshCaptcha, isDisabled, text, send, stop } =
+  useSmsVerification();
 
 onMounted(() => {
   refreshCaptcha();
@@ -49,35 +48,13 @@ const repeatPasswordRule = [
 ];
 
 const sendSmsCode = async () => {
-  if (!ruleForm.phone?.trim()) {
-    message("请先输入手机号", { type: "warning" });
-    return;
-  }
-  if (!ruleForm.graphicCaptcha?.trim()) {
-    message("请先输入图形验证码", { type: "warning" });
-    return;
-  }
-
-  await captchaCodeCtl.start(ruleFormRef.value, "phone");
-  try {
-    const res = await getVerifyCodeApi({
-      phone: ruleForm.phone,
-      type: "reset-password",
-      code: ruleForm.graphicCaptcha
-    });
-    const { code, msg } = res;
-    if (code === 200) {
-      message("验证码发送成功", { type: "success" });
-      ruleForm.graphicCaptcha = "";
-      refreshCaptcha();
-    } else {
-      message(msg || "发送失败", { type: "error" });
-      refreshCaptcha();
-    }
-  } catch {
-    message("发送失败", { type: "error" });
-    refreshCaptcha();
-  }
+  const ok = await send(
+    ruleFormRef.value,
+    ruleForm.phone,
+    ruleForm.graphicCaptcha,
+    VerifyTypeEnum.RESET_PASSWORD
+  );
+  if (ok) ruleForm.graphicCaptcha = "";
 };
 
 const onUpdate = async (formEl: FormInstance | undefined) => {
@@ -109,7 +86,7 @@ const onUpdate = async (formEl: FormInstance | undefined) => {
 };
 
 function onBack() {
-  captchaCodeCtl.end();
+  stop();
   useUserStoreHook().setCurrentPage(0);
 }
 </script>

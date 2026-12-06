@@ -42,15 +42,6 @@ export interface CurrentStoreOption {
   defaultRepositoryId: string;
 }
 
-/** 发送验证码参数 */
-interface SendVerifyCodeDto {
-  email?: string;
-  phone?: string;
-  type: number | "register" | "reset-password" | "bind";
-  /** 图形验证码（后端 CreateVerifyDto.code） */
-  code?: string;
-}
-
 /** 更新公司信息参数 */
 export interface UpdateCompanyInfoDto {
   name?: string;
@@ -177,17 +168,6 @@ export const determineCurrentStoreApi = (data?: DetermineCurrentStoreDto) => {
 };
 
 /**
- * 发送验证码
- * @param data - 发送验证码参数（邮箱/手机、验证类型）
- * @returns 操作结果
- */
-export const getVerifyCodeApi = (data?: SendVerifyCodeDto) => {
-  return http.request<CommonResult>("post", baseUrlApi("/verify/code"), {
-    data
-  });
-};
-
-/**
  * 获取系统通知
  * @returns 通知列表
  */
@@ -252,24 +232,6 @@ export const getLogApi = (index: number, params?: LoginHistoryQueryDto) => {
     baseUrlApi(`/auth/login-history/page/${index}`),
     { params }
   );
-};
-
-// ============ 注册相关 ============
-
-/** 检查用户名/邮箱是否存在 */
-export const checkExistApi = (param: string) => {
-  return http.request<CommonResult>("get", baseUrlApi(`/auth/have/${param}`));
-};
-
-/** 用户注册 */
-export const registerApi = (data: {
-  username: string;
-  password: string;
-  email: string;
-}) => {
-  return http.request<CommonResult>("post", baseUrlApi("/auth/register"), {
-    data
-  });
 };
 
 // ============ 密码管理 ============

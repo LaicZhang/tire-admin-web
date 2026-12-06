@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { getVerifyCodeApi } from "@/api/verify";
+import { getVerifyCodeApi, VerifyTypeEnum } from "@/api/verify";
 import { message } from "@/utils/message";
 import { ReImageVerify } from "@/components/ReImageVerify";
 import { ReQrcode } from "@/components/ReQrcode";
@@ -33,7 +33,7 @@ async function sendSms() {
   const { code, msg } = await getVerifyCodeApi({
     phone,
     code: "mock",
-    type: 1
+    type: VerifyTypeEnum.LOGIN
   });
   if (code === 200) {
     message("验证码已发送", { type: "success" });

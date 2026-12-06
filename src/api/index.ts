@@ -34,10 +34,8 @@ export * from "./business/stock-ledger";
 export * from "./business/stock-alert";
 export * from "./business/packing-box";
 export * from "./chat";
-export {
-  getVerifyCodeApi as getVerifyCodeApiFromVerify,
-  getCaptchaApi
-} from "./verify";
+export { getVerifyCodeApi, getCaptchaApi, VerifyTypeEnum } from "./verify";
+export type { VerifyType } from "./verify";
 export * from "./payment";
 export * from "./logistic";
 export * from "./asset";
