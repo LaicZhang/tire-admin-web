@@ -26,7 +26,8 @@ import {
   removeToken,
   setToken,
   useHttpOnlyCookie,
-  userKey
+  userKey,
+  DEFAULT_IS_REMEMBER
 } from "@/utils/auth";
 import { safeNavigate } from "@/router/utils";
 
@@ -68,7 +69,7 @@ export const useUserStore = defineStore("pure-user", {
       // 按钮级别权限
       permissions: stored?.permissions ?? [],
       // 是否勾选了登录页的免登录
-      isRemember: true,
+      isRemember: DEFAULT_IS_REMEMBER,
       captchaCode: "",
       currentPage: 0,
       // 登录页的免登录存储几天，默认7天

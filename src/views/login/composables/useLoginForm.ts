@@ -1,6 +1,7 @@
 import { ref, reactive, watch } from "vue";
 import { useDebounceFn } from "@vueuse/core";
 import { baseUrlApi } from "@/api/utils";
+import { DEFAULT_IS_REMEMBER } from "@/utils/auth-config";
 import { useUserStoreHook } from "@/store/modules/user";
 
 /**
@@ -38,8 +39,8 @@ export function useCaptcha() {
  * 记住登录 composable
  */
 export function useRememberLogin() {
-  // FSW-006: default off on shared devices
-  const checked = ref(false);
+  // FSW-006 / AUDIT LR-16: default off on shared devices (single source).
+  const checked = ref(DEFAULT_IS_REMEMBER);
   type LoginDayOption = 1 | 7 | 30;
   const loginDay = ref<LoginDayOption>(7);
 

@@ -22,3 +22,6 @@ export const csrfCookieName = "_csrf";
 
 /** CSRF Token header name (must match backend CSRF guard) */
 export const csrfHeaderName = "x-csrf-token";
+
+/** AUDIT LR-16: one default for "remember me" across store and login form. */
+export const DEFAULT_IS_REMEMBER = false;

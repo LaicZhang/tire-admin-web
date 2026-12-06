@@ -20,6 +20,8 @@ vi.mock("@/utils/auth", () => ({
   removeToken: vi.fn(),
   setToken: (...args: unknown[]) => mocks.setToken(...args),
   useHttpOnlyCookie: false,
+  // AUDIT LR-16: store state now reads the shared default from auth config.
+  DEFAULT_IS_REMEMBER: false,
   userKey: "user-info"
 }));
 

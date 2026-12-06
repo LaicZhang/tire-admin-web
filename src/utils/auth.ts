@@ -5,12 +5,18 @@ import { useCurrentCompanyStoreHook } from "@/store/modules/company";
 import {
   useHttpOnlyCookie,
   csrfCookieName,
-  csrfHeaderName
+  csrfHeaderName,
+  DEFAULT_IS_REMEMBER
 } from "./auth-config";
 import { authLogger } from "@/utils/logger";
 
 // Re-export for backward compatibility (http -> auth -> user -> api -> http circular dependency fix)
-export { useHttpOnlyCookie, csrfCookieName, csrfHeaderName };
+export {
+  useHttpOnlyCookie,
+  csrfCookieName,
+  csrfHeaderName,
+  DEFAULT_IS_REMEMBER
+};
 
 export interface DataInfo<T> {
   /** token */
@@ -42,6 +48,7 @@ export interface CurrentCompanyInfo {
 
 type SessionSummary = {
   authenticated?: boolean;
+  expiresAt?: string;
   user?: {
     uid?: string;
     username?: string;
@@ -80,10 +87,13 @@ export function isValidToken(
 
 let sessionValidated = false;
 let sessionValidationPromise: Promise<boolean> | null = null;
+/** Real access-token expiry from /auth/session (AUDIT LR-03). */
+let sessionExpiresAtMs: number | undefined;
 
 export function resetSessionValidation() {
   sessionValidated = false;
   sessionValidationPromise = null;
+  sessionExpiresAtMs = undefined;
 }
 
 export async function ensureSessionValidated() {
@@ -98,6 +108,10 @@ export async function ensureSessionValidated() {
           res.code === 200 &&
           data?.authenticated === true &&
           typeof data.user?.uid === "string";
+        if (sessionValidated && data?.expiresAt) {
+          const parsed = Date.parse(data.expiresAt);
+          sessionExpiresAtMs = Number.isFinite(parsed) ? parsed : undefined;
+        }
         return sessionValidated;
       } catch (error) {
         authLogger.warn("Session validation failed", error);
@@ -122,7 +136,9 @@ export function getToken(): DataInfo<number> | null {
     return {
       accessToken: "__httponly__", // 占位符，实际 token 在 HttpOnly cookie 中
       refreshToken: "__httponly__",
-      expires: Date.now() + 86400000, // 假设 1 天后过期，实际由后端管理
+      // AUDIT LR-03: use the server-reported expiry instead of a fake 1 day.
+      // Unknown expiry falls back to "now" so callers never assume a longer session.
+      expires: sessionExpiresAtMs ?? Date.now(),
       username: localToken.username ?? "",
       avatar: localToken.avatar ?? "",
       nickname: localToken.nickname ?? "",
