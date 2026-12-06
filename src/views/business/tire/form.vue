@@ -11,13 +11,7 @@ import {
 import Add from "~icons/ep/plus";
 import Delete from "~icons/ep/delete";
 import { addDialog } from "@/composables/useDialogService";
-import {
-  getImageWH,
-  message,
-  StaticImageTypeEnum,
-  BaseImagePath,
-  getFileContentMd5
-} from "@/utils";
+import { message, StaticImageTypeEnum, BaseImagePath } from "@/utils";
 import { toUploadProgressEvent } from "@/utils/uploadProgress";
 import { logger } from "@/utils/logger";
 import { setUploadedImages } from "@/views/business/tire/store";
@@ -25,7 +19,7 @@ import {
   validateFile,
   type FileTypeConfig
 } from "@/composables/useFileValidation";
-import { checkStaticImageApi, uploadStaticImageApi } from "@/api/static";
+import { uploadStaticImage } from "@/utils/staticImageUpload";
 import type { UploadRequestOptions } from "element-plus";
 import {
   getAllUnitsApi,
@@ -74,21 +68,31 @@ interface UploadResult<TData = unknown> {
   data?: TData;
 }
 
-function toUploadResult(
-  value: unknown
-): UploadResult<{ id?: string | number }> | null {
+interface UploadedCover {
+  id?: string | number;
+  hash: string;
+  ext: string;
+}
+
+function toUploadResult(value: unknown): UploadResult<UploadedCover> | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
   if (typeof v.code !== "number") return null;
+  const msg = typeof v.msg === "string" ? v.msg : undefined;
   const data = v.data;
-  const dataObj =
-    data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+  if (!data || typeof data !== "object") return { code: v.code, msg };
+  const d = data as Record<string, unknown>;
+  if (typeof d.hash !== "string" || typeof d.ext !== "string") {
+    return { code: v.code, msg };
+  }
   return {
     code: v.code,
-    msg: typeof v.msg === "string" ? v.msg : undefined,
-    data: dataObj
-      ? { id: dataObj.id as string | number | undefined }
-      : undefined
+    msg,
+    data: {
+      id: d.id as string | number | undefined,
+      hash: d.hash,
+      ext: d.ext
+    }
   };
 }
 
@@ -180,12 +184,6 @@ const imageConfig: FileTypeConfig = {
   }
 };
 
-function parseExtFromFilename(filename: string) {
-  const clean = String(filename || "");
-  const idx = clean.lastIndexOf(".");
-  return idx >= 0 ? clean.slice(idx + 1).toLowerCase() : "";
-}
-
 async function handleSuccess(
   response: unknown,
   _file: unknown,
@@ -193,21 +191,12 @@ async function handleSuccess(
   _row?: unknown
 ) {
   const res = toUploadResult(response);
-  if (!res) {
-    message("上传失败", { type: "error" });
+  if (!res || res.code !== 200 || !res.data?.id) {
+    message(res?.msg || "上传失败", { type: "error" });
     return;
   }
-  const { code, msg, data } = res;
-  if (code !== 200) {
-    message(msg || "上传失败", { type: "error" });
-    return;
-  }
-  if (!data?.id) {
-    message("上传失败", { type: "error" });
-    return;
-  }
-  const params = { id: data.id };
-  await setUploadedImages(params);
+
+  await setUploadedImages({ id: res.data.id });
 }
 
 const onBeforeUpload = (file: File) => {
@@ -233,45 +222,13 @@ const handleUploadRequest = async (options: UploadRequestOptions) => {
 
   const file = options.file as File;
   try {
-    const hash = await getFileContentMd5(file);
-
-    try {
-      const { code, data } = await checkStaticImageApi(hash);
-      if (code === 200 && data) {
-        options.onSuccess?.({ code: 200, data });
-        return;
+    const data = await uploadStaticImage(file, {
+      type: StaticImageTypeEnum.COVER,
+      onProgress: progress => {
+        options.onProgress?.(toUploadProgressEvent(progress));
       }
-    } catch {
-      // ignore and fallback to normal upload
-    }
-
-    const ext = parseExtFromFilename(file.name);
-    const { width, height } = await getImageWH(file);
-
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("filename", file.name);
-    formData.append("ext", ext);
-    formData.append("hash", hash);
-    formData.append("mimetype", file.type);
-    formData.append("size", String(file.size));
-    formData.append("width", String(width));
-    formData.append("height", String(height));
-    formData.append("lastModified", String(file.lastModified));
-    formData.append("type", String(StaticImageTypeEnum.COVER));
-
-    const res = await uploadStaticImageApi(formData, progress => {
-      options.onProgress?.(toUploadProgressEvent(progress));
     });
-
-    if (res.code !== 200 || !res.data) {
-      const msg = res.msg || "上传失败";
-      message(msg, { type: "error" });
-      options.onError?.(toUploadAjaxError(msg));
-      return;
-    }
-
-    options.onSuccess?.(res);
+    options.onSuccess?.({ code: 200, data });
   } catch (e) {
     options.onError?.(toUploadAjaxError(e));
   }

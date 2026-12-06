@@ -9,9 +9,8 @@ const mocks = vi.hoisted(() => ({
   getWxQrLoginUrlApi: vi.fn(),
   wxQrBindApi: vi.fn(),
   wxUnbindApi: vi.fn(),
-  checkStaticImageApi: vi.fn(),
+  uploadStaticImage: vi.fn(),
   updateAvatarApi: vi.fn(),
-  uploadStaticImageApi: vi.fn(),
   getFileContentMd5: vi.fn(async () => "hash-1"),
   getImageWH: vi.fn(async () => ({ width: 200, height: 100 })),
   message: vi.fn(),
@@ -28,9 +27,10 @@ vi.mock("@/api/auth", () => ({
   wxUnbindApi: mocks.wxUnbindApi
 }));
 vi.mock("@/api/static", () => ({
-  checkStaticImageApi: mocks.checkStaticImageApi,
-  updateAvatarApi: mocks.updateAvatarApi,
-  uploadStaticImageApi: mocks.uploadStaticImageApi
+  updateAvatarApi: mocks.updateAvatarApi
+}));
+vi.mock("@/utils/staticImageUpload", () => ({
+  uploadStaticImage: mocks.uploadStaticImage
 }));
 vi.mock("@/utils/message", () => ({ message: mocks.message }));
 vi.mock("@/composables/useConfirmDialog", () => ({
@@ -107,10 +107,12 @@ describe("profile", () => {
     });
     mocks.wxQrBindApi.mockResolvedValue({ code: 200, msg: "" });
     mocks.wxUnbindApi.mockResolvedValue({ code: 200, msg: "" });
-    mocks.checkStaticImageApi.mockResolvedValue({ code: 200, data: null });
-    mocks.uploadStaticImageApi.mockResolvedValue({
-      code: 200,
-      data: { uid: "static-uploaded" }
+    mocks.uploadStaticImage.mockResolvedValue({
+      uid: "static-uploaded",
+      type: 1,
+      hash: "hash-1",
+      ext: "png",
+      mimetype: "image/png"
     });
     mocks.updateAvatarApi.mockResolvedValue({ code: 200, msg: "" });
     mocks.confirm.mockResolvedValue(true);
@@ -184,10 +186,13 @@ describe("profile", () => {
     wrapper.unmount();
   });
 
-  it("uses a cache hit and persists the selected avatar", async () => {
-    mocks.checkStaticImageApi.mockResolvedValueOnce({
-      code: 200,
-      data: { uid: "cached-1" }
+  it("binds the uid returned by the shared uploader and persists the avatar", async () => {
+    mocks.uploadStaticImage.mockResolvedValueOnce({
+      uid: "cached-1",
+      type: 1,
+      hash: "hash-1",
+      ext: "png",
+      mimetype: "image/png"
     });
     const wrapper = await mount();
     const state = stateOf(wrapper);
@@ -197,7 +202,10 @@ describe("profile", () => {
 
     await state.handleAvatarUpload(options);
 
-    expect(mocks.uploadStaticImageApi).not.toHaveBeenCalled();
+    expect(mocks.uploadStaticImage).toHaveBeenCalledWith(
+      expect.any(File),
+      expect.objectContaining({ type: 1 })
+    );
     expect(mocks.updateAvatarApi).toHaveBeenCalledWith("user-1", "cached-1");
     expect(state.userInfo.info.avatarId).toBe("cached-1");
     expect(store.avatar).toBe("blob:avatar");
@@ -209,8 +217,7 @@ describe("profile", () => {
     wrapper.unmount();
   });
 
-  it("falls back to multipart upload when the cache check fails", async () => {
-    mocks.checkStaticImageApi.mockRejectedValueOnce(new Error("cache"));
+  it("binds the uploaded uid when the image is new", async () => {
     const wrapper = await mount();
     const state = stateOf(wrapper);
     useUserStore().setUid("user-1");
@@ -218,10 +225,6 @@ describe("profile", () => {
 
     await state.handleAvatarUpload(options);
 
-    const form = mocks.uploadStaticImageApi.mock.calls[0][0] as FormData;
-    expect(form.get("ext")).toBe("png");
-    expect(form.get("mimetype")).toBe("image/png");
-    expect(form.get("width")).toBe("200");
     expect(mocks.updateAvatarApi).toHaveBeenCalledWith(
       "user-1",
       "static-uploaded"
@@ -236,14 +239,10 @@ describe("profile", () => {
     const state = stateOf(wrapper);
     useUserStore().setUid("user-1");
 
-    mocks.uploadStaticImageApi.mockResolvedValueOnce({
-      code: 400,
-      data: null,
-      msg: "upload failed"
-    });
+    mocks.uploadStaticImage.mockRejectedValueOnce(new Error("upload failed"));
     const uploadFailure = uploadOptions(imageFile());
     await state.handleAvatarUpload(uploadFailure);
-    expect(mocks.message).toHaveBeenCalledWith("upload failed", {
+    expect(mocks.message).toHaveBeenCalledWith("头像更新失败", {
       type: "error"
     });
     expect(uploadFailure.onSuccess).not.toHaveBeenCalled();
@@ -264,7 +263,7 @@ describe("profile", () => {
     const wrapper = await mount();
     const state = stateOf(wrapper);
     useUserStore().setUid("user-1");
-    mocks.getFileContentMd5.mockRejectedValueOnce(new Error("hash"));
+    mocks.uploadStaticImage.mockRejectedValueOnce(new Error("hash"));
     const options = uploadOptions(imageFile());
 
     await state.handleAvatarUpload(options);

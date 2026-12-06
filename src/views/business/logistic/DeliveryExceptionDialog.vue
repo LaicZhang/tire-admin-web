@@ -1,18 +1,13 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { createDeliveryExceptionApi } from "@/api";
-import {
-  getImageWH,
-  message,
-  StaticImageTypeEnum,
-  getFileContentMd5
-} from "@/utils";
+import { StaticImageTypeEnum, message } from "@/utils";
 import { toUploadProgressEvent } from "@/utils/uploadProgress";
 import {
   validateFile,
   type FileTypeConfig
 } from "@/composables/useFileValidation";
-import { checkStaticImageApi, uploadStaticImageApi } from "@/api/static";
+import { uploadStaticImage } from "@/utils/staticImageUpload";
 import { DeliveryExceptionType, deliveryExceptionTypeMap } from "./types";
 import type { UploadRequestOptions, UploadUserFile } from "element-plus";
 
@@ -97,12 +92,6 @@ const imageConfig: FileTypeConfig = {
   }
 };
 
-function parseExtFromFilename(filename: string) {
-  const clean = String(filename || "");
-  const idx = clean.lastIndexOf(".");
-  return idx >= 0 ? clean.slice(idx + 1).toLowerCase() : "";
-}
-
 function handleBeforeUpload(file: File) {
   const result = validateFile(file, imageConfig, true);
   return result.valid;
@@ -111,14 +100,14 @@ function handleBeforeUpload(file: File) {
 function handleUploadSuccess(response: {
   code: number;
   msg?: string;
-  data?: { id?: string | number; hash: string; ext: string };
+  data?: { uid: string; hash: string; ext: string };
 }) {
   const { code, msg, data } = response;
   if (code !== 200) {
     message(msg || "上传失败", { type: "error" });
     return;
   }
-  if (data?.id) {
+  if (data?.uid) {
     formData.value.images.push(data.hash + "." + data.ext);
   }
 }
@@ -148,45 +137,13 @@ const handleUploadRequest = async (options: UploadRequestOptions) => {
 
   const file = options.file as File;
   try {
-    const hash = await getFileContentMd5(file);
-
-    try {
-      const { code, data } = await checkStaticImageApi(hash);
-      if (code === 200 && data) {
-        options.onSuccess?.({ code: 200, data });
-        return;
+    const data = await uploadStaticImage(file, {
+      type: StaticImageTypeEnum.COVER,
+      onProgress: progress => {
+        options.onProgress?.(toUploadProgressEvent(progress));
       }
-    } catch {
-      // ignore and fallback to normal upload
-    }
-
-    const ext = parseExtFromFilename(file.name);
-    const { width, height } = await getImageWH(file);
-
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("filename", file.name);
-    formData.append("ext", ext);
-    formData.append("hash", hash);
-    formData.append("mimetype", file.type);
-    formData.append("size", String(file.size));
-    formData.append("width", String(width));
-    formData.append("height", String(height));
-    formData.append("lastModified", String(file.lastModified));
-    formData.append("type", String(StaticImageTypeEnum.COVER));
-
-    const res = await uploadStaticImageApi(formData, progress => {
-      options.onProgress?.(toUploadProgressEvent(progress));
     });
-
-    if (res.code !== 200 || !res.data) {
-      const msg = res.msg || "上传失败";
-      message(msg, { type: "error" });
-      options.onError?.(toUploadAjaxError(msg));
-      return;
-    }
-
-    options.onSuccess?.(res);
+    options.onSuccess?.({ code: 200, data });
   } catch (e) {
     options.onError?.(toUploadAjaxError(e));
   }

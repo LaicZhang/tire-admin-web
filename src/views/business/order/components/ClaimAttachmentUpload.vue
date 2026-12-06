@@ -2,18 +2,15 @@
 import { computed, ref, watch } from "vue";
 import type { UploadRequestOptions, UploadUserFile } from "element-plus";
 import { ElMessageBox } from "element-plus";
-import { checkStaticImageApi, uploadStaticImageApi } from "@/api/static";
+import {
+  resolveStaticImageUrl,
+  uploadStaticImage
+} from "@/utils/staticImageUpload";
 import {
   validateFile,
   type FileTypeConfig
 } from "@/composables/useFileValidation";
-import {
-  BaseImagePath,
-  StaticImageTypeEnum,
-  getFileContentMd5,
-  getImageWH,
-  message
-} from "@/utils";
+import { BaseImagePath, StaticImageTypeEnum, message } from "@/utils";
 import { toUploadProgressEvent } from "@/utils/uploadProgress";
 
 const props = withDefaults(
@@ -56,7 +53,8 @@ function toAttachmentValue(input: { hash: string; ext: string }) {
   return `${input.hash}.${input.ext}`;
 }
 
-function toAttachmentUrl(value: string) {
+function toAttachmentUrl(value: string, url?: string | null) {
+  if (url) return url;
   if (/^https?:\/\//i.test(value)) return value;
   return `${BaseImagePath}${value}`;
 }
@@ -127,40 +125,13 @@ const handleUploadRequest = async (options: UploadRequestOptions) => {
 
   const file = options.file as File;
   try {
-    const hash = await getFileContentMd5(file);
-    const { code, data } = await checkStaticImageApi(hash);
-    if (code === 200 && data) {
-      options.onSuccess?.({ code: 200, data });
-      return;
-    }
-
-    const ext = file.name.includes(".")
-      ? (file.name.split(".").pop()?.toLowerCase() ?? "jpg")
-      : "jpg";
-    const { width, height } = await getImageWH(file);
-
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("filename", file.name);
-    formData.append("ext", ext);
-    formData.append("hash", hash);
-    formData.append("mimetype", file.type);
-    formData.append("size", String(file.size));
-    formData.append("width", String(width));
-    formData.append("height", String(height));
-    formData.append("lastModified", String(file.lastModified));
-    formData.append("type", String(StaticImageTypeEnum.COVER));
-
-    const res = await uploadStaticImageApi(formData, progress => {
-      options.onProgress?.(toUploadProgressEvent(progress));
+    const data = await uploadStaticImage(file, {
+      type: StaticImageTypeEnum.COVER,
+      onProgress: progress => {
+        options.onProgress?.(toUploadProgressEvent(progress));
+      }
     });
-
-    if (res.code !== 200 || !res.data) {
-      options.onError?.(toUploadAjaxError(res.msg || "上传失败"));
-      return;
-    }
-
-    options.onSuccess?.(res);
+    options.onSuccess?.({ code: 200, data });
   } catch (error) {
     options.onError?.(toUploadAjaxError(error));
   }
@@ -170,7 +141,12 @@ function handleUploadSuccess(
   response: {
     code: number;
     msg?: string;
-    data?: { hash: string; ext: string };
+    data?: {
+      uid: string;
+      hash: string;
+      ext: string;
+      url?: string | null;
+    };
   },
   uploadFile: UploadUserFile
 ) {
@@ -180,7 +156,8 @@ function handleUploadSuccess(
   }
   const value = toAttachmentValue(response.data);
   uploadFile.name = value;
-  uploadFile.url = toAttachmentUrl(value);
+  uploadFile.url =
+    resolveStaticImageUrl(response.data) || toAttachmentUrl(value);
   const current = props.modelValue ?? [];
   if (!current.includes(value)) {
     emitNext([...current, value]);

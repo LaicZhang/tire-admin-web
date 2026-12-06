@@ -152,12 +152,8 @@ import {
   wxQrBindApi,
   wxUnbindApi
 } from "@/api/auth";
-import {
-  checkStaticImageApi,
-  updateAvatarApi,
-  uploadStaticImageApi
-} from "@/api/static";
-import { getFileContentMd5, getImageWH } from "@/utils";
+import { updateAvatarApi } from "@/api/static";
+import { uploadStaticImage } from "@/utils/staticImageUpload";
 import { message } from "@/utils/message";
 import { maskEmailDisplay, maskPhoneDisplay } from "@/utils/presentationMask";
 import type { ComponentSize, UploadRequestOptions } from "element-plus";
@@ -192,11 +188,6 @@ const avatarDisplayUrl = computed(() => {
   return "";
 });
 
-const parseExtFromFilename = (name: string) => {
-  const i = name.lastIndexOf(".");
-  return i >= 0 ? name.slice(i + 1).toLowerCase() : "png";
-};
-
 const handleAvatarUpload = async (options: UploadRequestOptions) => {
   const file = options.file as File;
   if (!file) return;
@@ -217,41 +208,11 @@ const handleAvatarUpload = async (options: UploadRequestOptions) => {
 
   avatarUploading.value = true;
   try {
-    // PPE-004: real content MD5 required by backend compareMD5
-    const hash = await getFileContentMd5(file);
-    let staticUid: string | undefined;
-
-    try {
-      const checked = await checkStaticImageApi(hash);
-      if (checked.code === 200 && checked.data?.uid) {
-        staticUid = checked.data.uid;
-      }
-    } catch {
-      // miss cache — fall through to multipart upload
-    }
-
-    if (!staticUid) {
-      const ext = parseExtFromFilename(file.name);
-      const { width, height } = await getImageWH(file);
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("filename", file.name);
-      formData.append("ext", ext);
-      formData.append("hash", hash);
-      formData.append("mimetype", file.type || "image/png");
-      formData.append("size", String(file.size));
-      formData.append("width", String(width));
-      formData.append("height", String(height));
-      formData.append("lastModified", String(file.lastModified));
-      formData.append("type", String(StaticImageTypeEnum.AVATAR));
-
-      const uploadRes = await uploadStaticImageApi(formData);
-      if (uploadRes.code !== 200 || !uploadRes.data?.uid) {
-        message(uploadRes.msg || "头像上传失败", { type: "error" });
-        return;
-      }
-      staticUid = uploadRes.data.uid;
-    }
+    // 秒传 + 上传都在 uploadStaticImage 内完成（按 type 命中，不会串用其他用途的图片）
+    const uploaded = await uploadStaticImage(file, {
+      type: StaticImageTypeEnum.AVATAR
+    });
+    const staticUid = uploaded.uid;
 
     const bindRes = await updateAvatarApi(userUid, staticUid);
     if (bindRes.code !== 200) {
