@@ -28,9 +28,8 @@ function mockNoIdleCallback() {
     hasCancel: "cancelIdleCallback" in window
   };
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   delete (window as any).requestIdleCallback;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   delete (window as any).cancelIdleCallback;
 
   return () => {

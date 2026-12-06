@@ -175,25 +175,4 @@ describe("Login.vue", () => {
     expect(completeLogin).toHaveBeenCalledWith();
     expect(message).toHaveBeenCalledWith("登录成功", { type: "success" });
   });
-
-  it("shows unavailable message for placeholder third-party login", async () => {
-    const view = mountView();
-    const wechatIcon = view
-      .findAll(".iconify-stub")
-      .find(node => node.attributes("data-icon") === "ri:wechat-fill");
-
-    expect(wechatIcon).toBeDefined();
-    await wechatIcon!.element.parentElement!.dispatchEvent(new Event("click"));
-    // trigger via wrapper click on parent span
-    const spans = view
-      .findAll("span")
-      .filter(s => s.attributes("title") === "微信登录");
-    if (spans.length) {
-      await spans[0].trigger("click");
-    }
-
-    expect(message).toHaveBeenCalledWith("该登录方式暂未开放", {
-      type: "warning"
-    });
-  });
 });

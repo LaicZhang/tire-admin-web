@@ -18,7 +18,6 @@ import {
   useLoginForm
 } from "./composables/useLoginForm";
 
-import { IconifyIconOnline } from "@/components/ReIcon";
 import dayIcon from "@/assets/svg/day.svg?component";
 import darkIcon from "@/assets/svg/dark.svg?component";
 import Lock from "~icons/ri/lock-fill";
@@ -27,14 +26,13 @@ import Info from "~icons/ri/information-line";
 import phone from "./components/phone.vue";
 import qrCode from "./components/qrCode.vue";
 import forget from "./components/update.vue";
-import { operates, thirdParty } from "./utils/enums";
+import { operates } from "./utils/enums";
 
 defineOptions({
   name: "Login"
 });
 
 const ruleFormRef = ref<FormInstance>();
-const showThirdPartyLogin = ref(true);
 
 // 使用 composables
 const { captchaUrl, refreshCaptcha } = useCaptcha();
@@ -95,11 +93,6 @@ function onkeydown({ code }: KeyboardEvent) {
 
 // 使用 VueUse 的 useEventListener 自动处理事件清理
 useEventListener(document, "keydown", onkeydown, { passive: true });
-
-const onThirdPartyLogin = (_icon: string) => {
-  // Third-party OAuth entries are placeholders (GitHub login removed)
-  message("该登录方式暂未开放", { type: "warning" });
-};
 
 onMounted(() => {
   // 初始化加载后端验证码
@@ -173,16 +166,6 @@ onMounted(() => {
               </el-form-item>
             </Motion>
 
-            <!-- <Motion :delay="200">
-              <el-form-item prop="captchaCode">
-                <el-input v-model="ruleForm.code" clearable placeholder="验证码"
-                  :prefix-icon="useRenderIcon('ri:shield-keyhole-line')">
-                  <template v-slot:append>
-                    <img :src="captchaUrl" alt="点击刷新" @click="refreshCaptcha" />
-                  </template>
-</el-input>
-</el-form-item>
-</Motion> -->
             <Motion :delay="200">
               <el-form-item prop="captchaCode">
                 <el-input
@@ -264,26 +247,6 @@ onMounted(() => {
                 >
                   {{ item.title }}
                 </el-button>
-              </div>
-            </el-form-item>
-
-            <el-form-item v-if="showThirdPartyLogin">
-              <el-divider>
-                <p class="text-gray-500 text-xs">第三方登录</p>
-              </el-divider>
-              <div class="w-full flex justify-evenly">
-                <span
-                  v-for="item in thirdParty"
-                  :key="item.icon"
-                  :title="item.title"
-                  @click="onThirdPartyLogin(item.icon)"
-                >
-                  <IconifyIconOnline
-                    :icon="`ri:${item.icon}-fill`"
-                    width="20"
-                    class="cursor-pointer text-gray-500 hover:text-blue-400"
-                  />
-                </span>
               </div>
             </el-form-item>
           </Motion>
