@@ -16,7 +16,9 @@ import {
   type RefreshTokenDto,
   getLogin,
   refreshTokenApi,
-  logoutApi
+  logoutApi,
+  verifyPasskeyLogin,
+  type PasskeyLoginPayload
 } from "@/api";
 import { useMultiTagsStoreHook } from "./multiTags";
 import {
@@ -124,6 +126,22 @@ export const useUserStore = defineStore("pure-user", {
      */
     async loginByUsername(data: LoginDto): Promise<UserResult> {
       const result = await getLogin(data);
+      if (result?.data) {
+        setToken(result.data);
+        if (useHttpOnlyCookie) {
+          await assertHttpOnlyCookieAuthReady({
+            onLogout: () => this.logOut()
+          });
+        }
+      }
+      return result;
+    },
+    /**
+     * 指纹/安全密钥登录。验签成功后使用与密码登录完全相同的 token 落盘和
+     * HttpOnly Cookie 校验流程，后续由 completeLogin() 统一初始化上下文。
+     */
+    async loginByPasskey(data: PasskeyLoginPayload): Promise<UserResult> {
+      const result = await verifyPasskeyLogin(data);
       if (result?.data) {
         setToken(result.data);
         if (useHttpOnlyCookie) {

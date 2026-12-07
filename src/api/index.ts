@@ -1,4 +1,5 @@
 export * from "./auth";
+export * from "./passkey";
 export * from "./panel";
 export * from "./routes";
 export * from "./utils";
