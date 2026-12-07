@@ -133,6 +133,49 @@
         <p class="text-xs text-gray-300 mt-1">绑定后可使用微信扫码登录</p>
       </div>
     </el-card>
+
+    <el-card v-if="passkeySupported" class="m-1">
+      <template #header>
+        <div class="flex items-center justify-between">
+          <span>安全密钥 / 指纹</span>
+          <el-button
+            size="small"
+            type="primary"
+            :loading="passkeyBusy"
+            @click="onAddPasskey"
+          >
+            添加指纹
+          </el-button>
+        </div>
+      </template>
+      <p class="text-xs text-gray-400 mb-2">
+        使用本机指纹、人脸或设备 PIN 免密登录。共享电脑请勿注册。
+      </p>
+      <div v-if="passkeys.length === 0" class="text-gray-400 text-sm py-2">
+        暂无已注册的安全密钥
+      </div>
+      <div
+        v-for="item in passkeys"
+        :key="item.id"
+        class="flex items-center justify-between py-2 border-b"
+      >
+        <div>
+          <div class="font-medium">{{ item.name }}</div>
+          <div class="text-xs text-gray-400">
+            {{ item.deviceType === "multiDevice" ? "跨设备同步" : "仅本机" }}
+            ·
+            {{
+              item.lastUsedAt
+                ? `最近使用 ${new Date(item.lastUsedAt).toLocaleString("zh-CN")}`
+                : "尚未使用"
+            }}
+          </div>
+        </div>
+        <el-button link type="danger" @click="onRevokePasskey(item)">
+          吊销
+        </el-button>
+      </div>
+    </el-card>
   </div>
 </template>
 
@@ -145,7 +188,19 @@ function formatGenderLabel(gender: number | null | undefined) {
 
 import { computed, h, onMounted, ref } from "vue";
 import { ElMessageBox } from "element-plus";
-import { getUserInfoApi } from "@/api";
+import {
+  getUserInfoApi,
+  getPasskeyRegisterOptions,
+  listPasskeys,
+  revokePasskey,
+  verifyPasskeyRegister,
+  type PasskeyCredential
+} from "@/api";
+import {
+  browserSupportsWebAuthn,
+  platformAuthenticatorIsAvailable,
+  startRegistration
+} from "@simplewebauthn/browser";
 import {
   getWxBindStatusApi,
   getWxQrLoginUrlApi,
@@ -178,6 +233,103 @@ const avatarUploading = ref(false);
 const avatarPreviewUrl = ref("");
 const userStore = useUserStoreHook();
 const { confirm } = useConfirmDialog();
+
+const passkeys = ref<PasskeyCredential[]>([]);
+const passkeySupported = ref(false);
+const passkeyBusy = ref(false);
+
+/** 后端未启用 WebAuthn 时静默隐藏整块 UI。 */
+async function loadPasskeys() {
+  try {
+    const res = await listPasskeys();
+    passkeys.value = res?.data ?? [];
+    passkeySupported.value = true;
+  } catch {
+    passkeySupported.value = false;
+  }
+}
+
+async function onAddPasskey() {
+  if (
+    !browserSupportsWebAuthn() ||
+    !(await platformAuthenticatorIsAvailable())
+  ) {
+    message("当前浏览器或设备不支持指纹/安全密钥", { type: "warning" });
+    return;
+  }
+  let name: string;
+  try {
+    const { value } = await ElMessageBox.prompt(
+      "给这个设备起个容易辨认的名字，例如「前台 Windows」",
+      "添加安全密钥",
+      { inputPattern: /\S{1,64}/, inputErrorMessage: "请输入 1-64 个字符" }
+    );
+    name = value.trim();
+  } catch {
+    return;
+  }
+
+  passkeyBusy.value = true;
+  try {
+    const envelope = await getPasskeyRegisterOptions();
+    const challenge = envelope?.data;
+    if (!challenge) throw new Error("无法发起注册");
+    const response = await startRegistration({
+      optionsJSON: challenge.options
+    });
+    const result = await verifyPasskeyRegister({
+      challengeId: challenge.challengeId,
+      response,
+      name
+    });
+    if (result?.code !== 200) throw new Error(result?.msg ?? "注册失败");
+    message("安全密钥已添加", { type: "success" });
+    await loadPasskeys();
+  } catch (err: unknown) {
+    const errName = err instanceof Error ? err.name : "";
+    if (errName !== "NotAllowedError" && errName !== "AbortError") {
+      message(err instanceof Error ? err.message : "添加失败", {
+        type: "error"
+      });
+    }
+  } finally {
+    passkeyBusy.value = false;
+  }
+}
+
+async function onRevokePasskey(item: PasskeyCredential) {
+  try {
+    await ElMessageBox.confirm(`确定吊销「${item.name}」吗？`, "吊销安全密钥", {
+      type: "warning"
+    });
+  } catch {
+    return;
+  }
+
+  let currentPassword: string | undefined;
+  if (passkeys.value.length === 1) {
+    try {
+      const { value } = await ElMessageBox.prompt(
+        "这是最后一个凭据，请输入当前密码确认吊销",
+        "二次确认",
+        { inputType: "password" }
+      );
+      currentPassword = value;
+    } catch {
+      return;
+    }
+  }
+  try {
+    const result = await revokePasskey(item.id, currentPassword);
+    if (result?.code !== 200) throw new Error(result?.msg ?? "吊销失败");
+    message("已吊销", { type: "success" });
+    await loadPasskeys();
+  } catch (err: unknown) {
+    message(err instanceof Error ? err.message : "吊销失败", {
+      type: "error"
+    });
+  }
+}
 
 /** Prefer freshly uploaded preview; fall back to store avatar or known base path + avatarId. */
 const avatarDisplayUrl = computed(() => {
@@ -465,6 +617,9 @@ const openResetPasswordDialog = () => {
 };
 
 onMounted(async () => {
+  // Independent of the legacy profile queries: a failing /auth/info must not
+  // hide the security-key card.
+  void loadPasskeys();
   await Promise.all([getUserInfo(), getWxBindStatus()]);
 });
 </script>

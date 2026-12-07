@@ -12,6 +12,12 @@ import { ref, toRaw, onMounted, computed } from "vue";
 import { useEventListener } from "@vueuse/core";
 import { useDataThemeChange } from "@/layout/hooks/useDataThemeChange";
 import { completeLogin } from "@/services";
+import { getPasskeyLoginOptions } from "@/api";
+import {
+  browserSupportsWebAuthn,
+  platformAuthenticatorIsAvailable,
+  startAuthentication
+} from "@simplewebauthn/browser";
 import {
   useCaptcha,
   useRememberLogin,
@@ -38,6 +44,10 @@ const ruleFormRef = ref<FormInstance>();
 const { captchaUrl, refreshCaptcha } = useCaptcha();
 const { checked, loginDay } = useRememberLogin();
 const { loading, disabled, ruleForm } = useLoginForm();
+
+// 指纹登录入口：仅在浏览器支持平台认证器且后端开启 WebAuthn 时显示。
+const passkeyEnabled = ref(false);
+const passkeyLoading = ref(false);
 
 const { initStorage } = useLayout();
 initStorage();
@@ -85,6 +95,43 @@ const onLogin = async (formEl: FormInstance | undefined) => {
   }
 };
 
+/**
+ * 指纹登录：第三方登录方式的一个入口。不做用户名输入（后端使用
+ * discoverable credential），验签成功后走与密码登录相同的 completeLogin。
+ */
+const onPasskeyLogin = async () => {
+  passkeyLoading.value = true;
+  try {
+    const envelope = await getPasskeyLoginOptions();
+    const challenge = envelope?.data;
+    if (!challenge) throw new Error("无法发起指纹登录");
+    const response = await startAuthentication({
+      optionsJSON: challenge.options
+    });
+    const res = await useUserStoreHook().loginByPasskey({
+      challengeId: challenge.challengeId,
+      response,
+      isRemember: checked.value
+    });
+    if (res?.code === 200) {
+      await completeLogin();
+      message("登录成功", { type: "success" });
+    } else {
+      message(res?.msg ?? "指纹登录失败", { type: "error" });
+    }
+  } catch (err: unknown) {
+    const name = err instanceof Error ? err.name : "";
+    // 用户在系统弹窗点「取消」属于正常操作，不弹错误提示。
+    if (name !== "NotAllowedError" && name !== "AbortError") {
+      message(err instanceof Error ? err.message : "指纹登录失败", {
+        type: "error"
+      });
+    }
+  } finally {
+    passkeyLoading.value = false;
+  }
+};
+
 function onkeydown({ code }: KeyboardEvent) {
   if (code === "Enter") {
     onLogin(ruleFormRef.value);
@@ -94,9 +141,18 @@ function onkeydown({ code }: KeyboardEvent) {
 // 使用 VueUse 的 useEventListener 自动处理事件清理
 useEventListener(document, "keydown", onkeydown, { passive: true });
 
-onMounted(() => {
+onMounted(async () => {
   // 初始化加载后端验证码
   refreshCaptcha();
+  // 后端未启用 / 浏览器不支持 / 平台无生物识别时静默隐藏入口。
+  try {
+    if (!browserSupportsWebAuthn()) return;
+    if (!(await platformAuthenticatorIsAvailable())) return;
+    await getPasskeyLoginOptions();
+    passkeyEnabled.value = true;
+  } catch {
+    passkeyEnabled.value = false;
+  }
 });
 </script>
 
@@ -231,6 +287,15 @@ onMounted(() => {
                   @click="onLogin(ruleFormRef)"
                 >
                   登录
+                </el-button>
+                <el-button
+                  v-if="passkeyEnabled"
+                  class="w-full mt-2"
+                  size="default"
+                  :loading="passkeyLoading"
+                  @click="onPasskeyLogin"
+                >
+                  指纹登录
                 </el-button>
               </el-form-item>
             </Motion>
