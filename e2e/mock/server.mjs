@@ -1,5 +1,5 @@
 import http from "node:http";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { URL } from "node:url";
 
 const PORT = Number.parseInt(process.env.E2E_API_PORT || "19000", 10);
@@ -32,6 +32,61 @@ const readJsonBody = async req => {
 };
 
 const ok = data => ({ code: 200, msg: "ok", data });
+
+/** Shared by password login and passkey login: same session contract. */
+const authLoginPayload = username => ({
+  avatar: "",
+  username,
+  nickname: "E2E",
+  roles: ["admin"],
+  permissions: [
+    "get/payment/page",
+    "get/write-off-order/page",
+    "get/document-center/page",
+    "get/backup",
+    "get/tools/export/schema",
+    "post/receipt-order/:uid/approve",
+    "post/payment-order/:uid/approve",
+    "post/finance-extension/account-transfer/:uid/approve",
+    "post/write-off-order/:uid/approve",
+    "audit:export",
+    "audit:delete"
+  ],
+  accessToken: "e2e-access-token",
+  refreshToken: "e2e-refresh-token",
+  expires: new Date(Date.now() + 60 * 60 * 1000).toISOString()
+});
+
+/** Minimal but structurally valid WebAuthn options for CDP virtual authenticators. */
+const passkeyRegisterOptions = () => ({
+  challenge: randomBytes(32).toString("base64url"),
+  rp: { name: "E2E", id: "localhost" },
+  user: {
+    id: Buffer.from("e2e-admin", "utf8").toString("base64url"),
+    name: "admin",
+    displayName: "admin"
+  },
+  pubKeyCredParams: [
+    { type: "public-key", alg: -7 },
+    { type: "public-key", alg: -257 }
+  ],
+  timeout: 60000,
+  attestation: "none",
+  authenticatorSelection: {
+    residentKey: "required",
+    userVerification: "required",
+    authenticatorAttachment: "platform"
+  },
+  excludeCredentials: []
+});
+
+const passkeyLoginOptions = () => ({
+  challenge: randomBytes(32).toString("base64url"),
+  rpId: "localhost",
+  allowCredentials: [],
+  userVerification: "required",
+  timeout: 60000
+});
 
 const notFound = (res, method, pathname) => {
   sendJson(
@@ -772,6 +827,13 @@ const asyncRoutes = () => [
       frameSrc: "https://evil.example.com/embed",
       frameLoading: false
     }
+  },
+  {
+    path: "/auth/profile",
+    name: "E2EAuthProfile",
+    // Explicit component: this page lives under the static auth route module.
+    component: "/src/views/auth/profile.vue",
+    meta: { title: "个人信息", roles: ["admin"] }
   }
 ];
 
@@ -791,33 +853,101 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const username =
         (body && typeof body.username === "string" && body.username) || "admin";
-      const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      return sendJson(res, 200, ok(authLoginPayload(username)));
+    }
+
+    // Passkey (WebAuthn) ceremony. Verification is covered by be-core unit
+    // tests; the mock returns structurally valid options so the CDP virtual
+    // authenticator can exercise the full browser + session flow.
+    if (
+      method === "POST" &&
+      pathname === "/api/v1/auth/passkey/register/options"
+    ) {
+      return sendJson(
+        res,
+        200,
+        ok({ challengeId: randomUUID(), options: passkeyRegisterOptions() })
+      );
+    }
+
+    if (
+      method === "POST" &&
+      pathname === "/api/v1/auth/passkey/register/verify"
+    ) {
+      const body = await readJsonBody(req);
+      const name =
+        body && typeof body.name === "string" && body.name
+          ? body.name
+          : "E2E 设备";
+      return sendJson(res, 200, ok({ id: 1, name }));
+    }
+
+    if (
+      method === "POST" &&
+      pathname === "/api/v1/auth/passkey/login/options"
+    ) {
+      return sendJson(
+        res,
+        200,
+        ok({ challengeId: randomUUID(), options: passkeyLoginOptions() })
+      );
+    }
+
+    if (
+      method === "POST" &&
+      pathname === "/api/v1/auth/passkey/login/verify"
+    ) {
+      return sendJson(res, 200, ok(authLoginPayload("admin")));
+    }
+
+    if (method === "GET" && pathname === "/api/v1/auth/passkey") {
+      return sendJson(
+        res,
+        200,
+        ok([
+          {
+            id: 1,
+            name: "E2E 设备",
+            deviceType: "singleDevice",
+            backupEligible: false,
+            backupStatus: false,
+            createdAt: nowIso(),
+            lastUsedAt: null
+          }
+        ])
+      );
+    }
+
+    const revokePasskeyMatch = matchPath(
+      pathname,
+      "/api/v1/auth/passkey/:id"
+    );
+    if (method === "DELETE" && revokePasskeyMatch) {
+      return sendJson(res, 200, ok(Number(revokePasskeyMatch.id)));
+    }
+
+    // Profile page dependencies (previously 501, which broke /auth/profile
+    // rendering in mock mode).
+    if (method === "GET" && pathname === "/api/v1/auth/info") {
       return sendJson(
         res,
         200,
         ok({
-          avatar: "",
-          username,
-          nickname: "E2E",
-          roles: ["admin"],
-          permissions: [
-            "get/payment/page",
-            "get/write-off-order/page",
-            "get/document-center/page",
-            "get/backup",
-            "get/tools/export/schema",
-            "post/receipt-order/:uid/approve",
-            "post/payment-order/:uid/approve",
-            "post/finance-extension/account-transfer/:uid/approve",
-            "post/write-off-order/:uid/approve",
-            "audit:export",
-            "audit:delete"
-          ],
-          accessToken: "e2e-access-token",
-          refreshToken: "e2e-refresh-token",
-          expires
+          username: "admin",
+          phone: "13800138000",
+          email: "admin@example.com",
+          info: {
+            nickname: "E2E",
+            isRealName: false,
+            gender: 0,
+            avatarId: null
+          }
         })
       );
+    }
+
+    if (method === "GET" && pathname === "/api/v1/auth/wx-bind/status") {
+      return sendJson(res, 200, ok({ isBound: false }));
     }
 
     if (method === "GET" && pathname === "/api/v1/auth/session") {
