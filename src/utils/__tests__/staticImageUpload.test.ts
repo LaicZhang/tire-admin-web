@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   check: vi.fn(),
   upload: vi.fn(),
   s4Link: vi.fn(),
-  md5: vi.fn(async () => "hash-1")
+  sha256: vi.fn(async () => "hash-1")
 }));
 
 vi.mock("@/api/static", () => ({
@@ -14,7 +14,7 @@ vi.mock("@/api/static", () => ({
 }));
 
 vi.mock("@/utils/security", () => ({
-  getFileContentMd5: mocks.md5
+  getFileContentSha256: mocks.sha256
 }));
 
 import {
@@ -41,7 +41,7 @@ describe("uploadStaticImage", () => {
   beforeEach(() => {
     mocks.check.mockReset();
     mocks.upload.mockReset();
-    mocks.md5.mockClear();
+    mocks.sha256.mockClear();
   });
 
   it("reuses an existing record when hash and type both match", async () => {

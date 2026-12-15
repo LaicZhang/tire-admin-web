@@ -4,7 +4,7 @@ declare module "crypto-js" {
   }
 
   export interface CryptoJsStatic {
-    MD5: (message: string | WordArray) => WordArray;
+    SHA256: (message: string | WordArray) => WordArray;
     lib: {
       WordArray: {
         create: (

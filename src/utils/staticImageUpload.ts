@@ -4,7 +4,7 @@ import {
   uploadStaticImageApi
 } from "@/api/static";
 import type { StaticImageEntity } from "@/api/static";
-import { getFileContentMd5 } from "@/utils/security";
+import { getFileContentSha256 } from "@/utils/security";
 
 /** `VITE_SERVER_URL` 可能带 `/api` 或 `/api/v1` 后缀，取源站时要剥掉。 */
 const API_ORIGIN_SUFFIX_RE = /\/api(?:\/v\d+)?$/i;
@@ -78,7 +78,7 @@ export interface UploadStaticImageOptions {
 /**
  * 图片上传（含秒传）。
  *
- * 秒传流程：先算内容 MD5 → `GET /static/check/:hash?type=` → 命中即复用；
+ * 秒传流程：先算内容 SHA-256 → `GET /static/check/:hash?type=` → 命中即复用；
  * 未命中再走 `POST /static`，只传 `file` + `type` + `hash`（hash 供服务端二次校验）。
  *
  * `check` 传入 `type` 由服务端过滤；本地仍比对一次 type 作为纵深防御，
@@ -88,7 +88,7 @@ export async function uploadStaticImage(
   file: File,
   options: UploadStaticImageOptions
 ): Promise<StaticImageEntity> {
-  const hash = await getFileContentMd5(file);
+  const hash = await getFileContentSha256(file);
   const lastDot = file.name?.lastIndexOf(".") ?? -1;
   const ext =
     lastDot > 0 ? file.name.slice(lastDot + 1).toLowerCase() : undefined;

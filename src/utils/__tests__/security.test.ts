@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getFileContentMd5, getUsernameOfOnlyNumber } from "../security";
+import { getFileContentSha256, getUsernameOfOnlyNumber } from "../security";
 
 // Mock formatTimeOnlyNumber
 vi.mock("@/utils/time", () => ({
@@ -7,11 +7,13 @@ vi.mock("@/utils/time", () => ({
 }));
 
 describe("security utils", () => {
-  describe("getFileContentMd5", () => {
-    it("should generate md5 from file content", async () => {
+  describe("getFileContentSha256", () => {
+    it("should generate sha256 from file content", async () => {
       const file = new File(["test"], "test.png", { type: "image/png" });
-      const result = await getFileContentMd5(file);
-      expect(result).toBe("098f6bcd4621d373cade4e832627b4f6");
+      const result = await getFileContentSha256(file);
+      expect(result).toBe(
+        "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      );
     });
   });
 

@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   wxUnbindApi: vi.fn(),
   uploadStaticImage: vi.fn(),
   updateAvatarApi: vi.fn(),
-  getFileContentMd5: vi.fn(async () => "hash-1"),
+  getFileContentSha256: vi.fn(async () => "hash-1"),
   getImageWH: vi.fn(async () => ({ width: 200, height: 100 })),
   message: vi.fn(),
   confirm: vi.fn(async () => true),
@@ -44,7 +44,7 @@ vi.mock("@/utils", async importOriginal => {
   const original = await importOriginal<typeof import("@/utils")>();
   return {
     ...original,
-    getFileContentMd5: mocks.getFileContentMd5,
+    getFileContentSha256: mocks.getFileContentSha256,
     getImageWH: mocks.getImageWH
   };
 });
@@ -161,7 +161,7 @@ describe("profile", () => {
     const store = useUserStore();
 
     await state.handleAvatarUpload({ file: null });
-    expect(mocks.getFileContentMd5).not.toHaveBeenCalled();
+    expect(mocks.getFileContentSha256).not.toHaveBeenCalled();
 
     await state.handleAvatarUpload(
       uploadOptions(imageFile("large.png", "image/png", 5 * 1024 * 1024 + 1))

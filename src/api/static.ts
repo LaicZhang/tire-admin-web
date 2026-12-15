@@ -10,6 +10,7 @@ export interface StaticImageEntity {
   id?: number;
   uid: string;
   type: number;
+  /** 内容 SHA-256（64 位小写 hex）。 */
   hash: string;
   ext: string;
   mimetype: string;
