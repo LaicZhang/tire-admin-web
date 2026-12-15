@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import Motion from "./utils/motion";
-import { message } from "@/utils/message";
 import { loginRules } from "./utils/rule";
 import { useNav } from "@/layout/hooks/useNav";
 import type { FormInstance } from "element-plus";
@@ -11,18 +10,13 @@ import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import { ref, toRaw, onMounted, computed } from "vue";
 import { useEventListener } from "@vueuse/core";
 import { useDataThemeChange } from "@/layout/hooks/useDataThemeChange";
-import { completeLogin } from "@/services";
-import { getPasskeyLoginOptions } from "@/api";
-import {
-  browserSupportsWebAuthn,
-  platformAuthenticatorIsAvailable,
-  startAuthentication
-} from "@simplewebauthn/browser";
 import {
   useCaptcha,
   useRememberLogin,
   useLoginForm
 } from "./composables/useLoginForm";
+import { useLoginSubmit } from "./composables/useLoginSubmit";
+import { usePasskeyLogin } from "./composables/usePasskeyLogin";
 
 import dayIcon from "@/assets/svg/day.svg?component";
 import darkIcon from "@/assets/svg/dark.svg?component";
@@ -43,11 +37,19 @@ const ruleFormRef = ref<FormInstance>();
 // 使用 composables
 const { captchaUrl, refreshCaptcha } = useCaptcha();
 const { checked, loginDay } = useRememberLogin();
-const { loading, disabled, ruleForm } = useLoginForm();
+const { disabled, ruleForm } = useLoginForm();
+const { loading, submit: submitLogin } = useLoginSubmit();
 
 // 指纹登录入口：仅在浏览器支持平台认证器且后端开启 WebAuthn 时显示。
-const passkeyEnabled = ref(false);
-const passkeyLoading = ref(false);
+const {
+  passkeyEnabled,
+  passkeyLoading,
+  probe: probePasskey,
+  login: onPasskeyLogin
+} = usePasskeyLogin({
+  isRemember: () => checked.value,
+  getRememberDays: () => Number(loginDay.value)
+});
 
 const { initStorage } = useLayout();
 initStorage();
@@ -61,75 +63,22 @@ const currentPage = computed(() => {
 });
 const onLogin = async (formEl: FormInstance | undefined) => {
   if (!formEl) return;
-  loading.value = true;
-
-  try {
-    // 登录前同步最新的“记住我”选项到请求参数
-    ruleForm.isRemember = checked.value;
-    const valid = await formEl.validate();
-    if (!valid) {
-      loading.value = false;
-      return;
-    }
-
-    const res = await useUserStoreHook().loginByUsername(ruleForm);
-    const { code, msg } = res;
-    if (code === 200) {
-      await completeLogin();
-      message("登录成功", { type: "success" });
-    } else {
-      message(msg, { type: "error" });
-      // FSW-003: captcha is one-shot; always refresh after failed login
+  // 登录前同步最新的“记住我”选项到请求参数
+  ruleForm.isRemember = checked.value;
+  await submitLogin({
+    formEl,
+    action: () =>
+      useUserStoreHook().loginByUsername({
+        ...ruleForm,
+        ...(checked.value ? { rememberDays: Number(loginDay.value) } : {})
+      }),
+    onFinally: () => {
+      disabled.value = false;
+      // FSW-003: captcha is one-shot; always rotate after a login attempt
       ruleForm.captchaCode = "";
       refreshCaptcha();
     }
-  } catch (err: unknown) {
-    if (err instanceof Error) {
-      message(err.message, { type: "error" });
-    }
-    ruleForm.captchaCode = "";
-    refreshCaptcha();
-  } finally {
-    disabled.value = false;
-    loading.value = false;
-  }
-};
-
-/**
- * 指纹登录：第三方登录方式的一个入口。不做用户名输入（后端使用
- * discoverable credential），验签成功后走与密码登录相同的 completeLogin。
- */
-const onPasskeyLogin = async () => {
-  passkeyLoading.value = true;
-  try {
-    const envelope = await getPasskeyLoginOptions();
-    const challenge = envelope?.data;
-    if (!challenge) throw new Error("无法发起指纹登录");
-    const response = await startAuthentication({
-      optionsJSON: challenge.options
-    });
-    const res = await useUserStoreHook().loginByPasskey({
-      challengeId: challenge.challengeId,
-      response,
-      isRemember: checked.value
-    });
-    if (res?.code === 200) {
-      await completeLogin();
-      message("登录成功", { type: "success" });
-    } else {
-      message(res?.msg ?? "指纹登录失败", { type: "error" });
-    }
-  } catch (err: unknown) {
-    const name = err instanceof Error ? err.name : "";
-    // 用户在系统弹窗点「取消」属于正常操作，不弹错误提示。
-    if (name !== "NotAllowedError" && name !== "AbortError") {
-      message(err instanceof Error ? err.message : "指纹登录失败", {
-        type: "error"
-      });
-    }
-  } finally {
-    passkeyLoading.value = false;
-  }
+  });
 };
 
 function onkeydown({ code }: KeyboardEvent) {
@@ -145,14 +94,7 @@ onMounted(async () => {
   // 初始化加载后端验证码
   refreshCaptcha();
   // 后端未启用 / 浏览器不支持 / 平台无生物识别时静默隐藏入口。
-  try {
-    if (!browserSupportsWebAuthn()) return;
-    if (!(await platformAuthenticatorIsAvailable())) return;
-    await getPasskeyLoginOptions();
-    passkeyEnabled.value = true;
-  } catch {
-    passkeyEnabled.value = false;
-  }
+  await probePasskey();
 });
 </script>
 

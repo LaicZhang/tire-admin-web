@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
 import Motion from "../utils/motion";
-import { message } from "@/utils/message";
 import { phoneRules } from "../utils/rule";
 import type { FormInstance } from "element-plus";
 import { useSmsVerification } from "../composables/useSmsVerification";
+import { useLoginSubmit } from "../composables/useLoginSubmit";
 import { useUserStoreHook } from "@/store/modules/user";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import Iphone from "~icons/ep/iphone";
-import { completeLogin } from "@/services";
 
-const loading = ref(false);
 const ruleForm = reactive({
   phone: "",
   /** 图形验证码（发送短信前必填） */
@@ -21,6 +19,7 @@ const ruleForm = reactive({
 const ruleFormRef = ref<FormInstance>();
 const { captchaUrl, refreshCaptcha, isDisabled, text, send, stop } =
   useSmsVerification();
+const { loading, submit } = useLoginSubmit();
 
 onMounted(() => {
   refreshCaptcha();
@@ -28,40 +27,26 @@ onMounted(() => {
 
 const onLogin = async (formEl: FormInstance | undefined) => {
   if (!formEl) return;
-  loading.value = true;
-
-  try {
-    const valid = await formEl.validate();
-    if (!valid) {
-      loading.value = false;
-      return;
-    }
-
+  await submit({
+    formEl,
     // P1-5: OTP login also requires one-shot graphic captcha (same as password path)
-    const res = await useUserStoreHook().loginByUsername({
-      username: ruleForm.phone,
-      isRemember: useUserStoreHook().isRemember,
-      code: ruleForm.captchaCode,
-      captchaCode: ruleForm.graphicCaptcha
-    });
-    const { code, msg } = res;
-    if (code === 200) {
-      await completeLogin();
-      message("登录成功", { type: "success" });
-    } else {
-      message(msg, { type: "error" });
+    action: () => {
+      const store = useUserStoreHook();
+      return store.loginByUsername({
+        username: ruleForm.phone,
+        isRemember: store.isRemember,
+        code: ruleForm.captchaCode,
+        captchaCode: ruleForm.graphicCaptcha,
+        ...(store.isRemember ? { rememberDays: Number(store.loginDay) } : {})
+      });
+    },
+    onFinally: () => {
+      isDisabled.value = false;
+      // Login consumes graphic captcha (P1-5); always refresh for next attempt.
+      ruleForm.graphicCaptcha = "";
+      refreshCaptcha();
     }
-  } catch (err: unknown) {
-    if (err instanceof Error) {
-      message(err.message, { type: "error" });
-    }
-  } finally {
-    isDisabled.value = false;
-    loading.value = false;
-    // Login consumes graphic captcha (P1-5); always refresh for next attempt.
-    ruleForm.graphicCaptcha = "";
-    refreshCaptcha();
-  }
+  });
 };
 
 const sendSmsCode = async () => {

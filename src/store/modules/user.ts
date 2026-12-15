@@ -18,6 +18,7 @@ import {
   refreshTokenApi,
   logoutApi,
   verifyPasskeyLogin,
+  wxQrCallbackApi,
   type PasskeyLoginPayload
 } from "@/api";
 import { useMultiTagsStoreHook } from "./multiTags";
@@ -120,12 +121,10 @@ export const useUserStore = defineStore("pure-user", {
       this.loginDay = Number(value);
     },
     /**
-     * 用户登录
-     * @param data - 登录凭据
-     * @returns 登录结果（包含用户信息和 token）
+     * LA-09: 所有登录入口共用的 token 落盘 + HttpOnly Cookie 校验流程。
+     * 密码、短信、Passkey、扫码登录都通过这里完成登录结果落地。
      */
-    async loginByUsername(data: LoginDto): Promise<UserResult> {
-      const result = await getLogin(data);
+    async applyLoginResult(result: UserResult): Promise<UserResult> {
       if (result?.data) {
         setToken(result.data);
         if (useHttpOnlyCookie) {
@@ -137,20 +136,34 @@ export const useUserStore = defineStore("pure-user", {
       return result;
     },
     /**
+     * 用户登录
+     * @param data - 登录凭据
+     * @returns 登录结果（包含用户信息和 token）
+     */
+    async loginByUsername(data: LoginDto): Promise<UserResult> {
+      const result = await getLogin(data);
+      return await this.applyLoginResult(result);
+    },
+    /**
      * 指纹/安全密钥登录。验签成功后使用与密码登录完全相同的 token 落盘和
      * HttpOnly Cookie 校验流程，后续由 completeLogin() 统一初始化上下文。
      */
     async loginByPasskey(data: PasskeyLoginPayload): Promise<UserResult> {
       const result = await verifyPasskeyLogin(data);
-      if (result?.data) {
-        setToken(result.data);
-        if (useHttpOnlyCookie) {
-          await assertHttpOnlyCookieAuthReady({
-            onLogout: () => this.logOut()
-          });
-        }
-      }
-      return result;
+      return await this.applyLoginResult(result);
+    },
+    /**
+     * 微信扫码登录回调。与密码/Passkey 共用同一登录结果落盘与 Cookie 校验，
+     * 避免扫码入口绕过 HttpOnly Cookie 模式的会话校验（LA-09）。
+     */
+    async loginByQrCallback(params: {
+      code: string;
+      state: string;
+      isRemember?: boolean;
+      rememberDays?: number;
+    }): Promise<UserResult> {
+      const result = await wxQrCallbackApi(params);
+      return await this.applyLoginResult(result);
     },
     /** 前端登出（不调用接口） */
     logOut() {
@@ -192,10 +205,9 @@ export const useUserStore = defineStore("pure-user", {
     async handRefreshToken(data: RefreshTokenDto): Promise<RefreshTokenResult> {
       const result = await refreshTokenApi(data);
       if (result?.data) {
+        // LA-10: token refresh must not rebuild dynamic routes; route init
+        // belongs to login/company switch only.
         setToken(result.data);
-        resetRouter();
-        const { initRouter } = await import("@/router/utils");
-        await initRouter();
       }
       return result;
     }

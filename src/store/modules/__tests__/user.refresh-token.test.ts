@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/api", () => ({
   getLogin: vi.fn(),
   refreshTokenApi: (...args: unknown[]) => mocks.refreshTokenApi(...args),
-  logoutApi: vi.fn()
+  logoutApi: vi.fn(),
+  wxQrCallbackApi: vi.fn()
 }));
 
 vi.mock("@/utils/auth", () => ({
@@ -48,7 +49,7 @@ vi.mock("@/store/utils", async importOriginal => {
   };
 });
 
-describe("user token refresh route rebuild", () => {
+describe("user token refresh", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.resetModules();
@@ -64,7 +65,7 @@ describe("user token refresh route rebuild", () => {
     mocks.initRouter.mockResolvedValue(undefined);
   });
 
-  it("resets dynamic routes and rebuilds them after storing the refreshed token", async () => {
+  it("stores refreshed token without rebuilding dynamic routes (LA-10)", async () => {
     const { useUserStore } = await import("../user");
     const store = useUserStore();
 
@@ -77,13 +78,7 @@ describe("user token refresh route rebuild", () => {
       refreshToken: "old-refresh-token"
     });
     expect(mocks.setToken).toHaveBeenCalledWith(result.data);
-    expect(mocks.resetRouter).toHaveBeenCalledTimes(1);
-    expect(mocks.initRouter).toHaveBeenCalledTimes(1);
-    expect(mocks.setToken.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.resetRouter.mock.invocationCallOrder[0]
-    );
-    expect(mocks.resetRouter.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.initRouter.mock.invocationCallOrder[0]
-    );
+    expect(mocks.resetRouter).not.toHaveBeenCalled();
+    expect(mocks.initRouter).not.toHaveBeenCalled();
   });
 });

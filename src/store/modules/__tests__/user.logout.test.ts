@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/api", () => ({
   getLogin: (...args: unknown[]) => mocks.getLogin(...args),
   refreshTokenApi: (...args: unknown[]) => mocks.refreshTokenApi(...args),
-  logoutApi: (...args: unknown[]) => mocks.logoutApi(...args)
+  logoutApi: (...args: unknown[]) => mocks.logoutApi(...args),
+  wxQrCallbackApi: vi.fn()
 }));
 
 vi.mock("@/utils/auth", () => ({

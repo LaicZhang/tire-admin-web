@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   resolveSafeHomeRoute: vi.fn(() => ({ path: "/welcome" })),
   safeNavigate: vi.fn(),
   fetchAvailableCompanies: vi.fn(),
+  setAvailableCompanies: vi.fn(),
   fetchAvailableStores: vi.fn(),
   determineCurrentCompany: vi.fn(),
   determineCurrentStore: vi.fn(),
@@ -49,6 +50,7 @@ vi.mock("@/router/utils", () => ({
 vi.mock("@/store/modules/company", () => ({
   useCurrentCompanyStoreHook: vi.fn(() => ({
     fetchAvailableCompanies: mocks.fetchAvailableCompanies,
+    setAvailableCompanies: mocks.setAvailableCompanies,
     fetchAvailableStores: mocks.fetchAvailableStores,
     determineCurrentCompany: mocks.determineCurrentCompany,
     determineCurrentStore: mocks.determineCurrentStore,
@@ -115,6 +117,7 @@ describe("auth-bootstrap.service (W116 / W-MC3)", () => {
     mocks.safeNavigate.mockReset();
     mocks.safeNavigate.mockResolvedValue(true);
     mocks.fetchAvailableCompanies.mockReset();
+    mocks.setAvailableCompanies.mockReset();
     mocks.fetchAvailableStores.mockReset();
     mocks.determineCurrentCompany.mockReset();
     mocks.determineCurrentStore.mockReset();
@@ -167,6 +170,27 @@ describe("auth-bootstrap.service (W116 / W-MC3)", () => {
         fallback: { path: "/welcome" }
       })
     );
+  });
+
+  it("uses login-response companies without fetching current-company (LA-06)", async () => {
+    mocks.fetchAvailableStores.mockResolvedValue([
+      { uid: "store-1", name: "门店一" }
+    ]);
+
+    await completeLogin(undefined, {
+      companies: [{ uid: "company-1", name: "公司一" }]
+    });
+
+    expect(mocks.fetchAvailableCompanies).not.toHaveBeenCalled();
+    expect(mocks.setAvailableCompanies).toHaveBeenCalledWith([
+      { uid: "company-1", name: "公司一" }
+    ]);
+    expect(mocks.setCurrentCompany).toHaveBeenCalledWith({
+      companyName: "公司一",
+      companyId: "company-1"
+    });
+    expect(mocks.fetchAvailableStores).toHaveBeenCalledTimes(1);
+    expect(mocks.initRouter).toHaveBeenCalledTimes(1);
   });
 
   it("requires explicit company selection for multi-company login", async () => {

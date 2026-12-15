@@ -24,21 +24,14 @@ function run(rule: ValidatorRule, value: string): Promise<void> {
 }
 
 describe("login rule validators", () => {
-  it("password validator rejects empty values and weak passwords", async () => {
+  it("login password validator matches backend 6-18 length contract", async () => {
     const passwordRule = firstRule(loginRules.password);
 
     await expect(run(passwordRule, "")).rejects.toThrow(ERROR_TIPS.passwordReg);
-    await expect(run(passwordRule, "12345678")).rejects.toThrow(
+    await expect(run(passwordRule, "12345")).rejects.toThrow(
       ERROR_TIPS.passwordRuleReg
     );
-    await expect(run(passwordRule, "中文Abcd1234")).rejects.toThrow(
-      ERROR_TIPS.passwordRuleReg
-    );
-  });
-
-  it("password validator accepts valid boundary values and rejects overlong values", async () => {
-    const passwordRule = firstRule(loginRules.password);
-
+    await expect(run(passwordRule, "12345678")).resolves.toBeUndefined();
     await expect(run(passwordRule, "Abcd1234")).resolves.toBeUndefined();
     await expect(
       run(passwordRule, "A1bcdefghijklmno12")
@@ -46,6 +39,25 @@ describe("login rule validators", () => {
     await expect(run(passwordRule, "Abcd1234!Abcd1234!x")).rejects.toThrow(
       ERROR_TIPS.passwordRuleReg
     );
+  });
+
+  it("forgot-password validator enforces backend strong-password contract", async () => {
+    const passwordRule = firstRule(updateRules.password);
+
+    await expect(run(passwordRule, "")).rejects.toThrow(ERROR_TIPS.passwordReg);
+    await expect(run(passwordRule, "Abcd1234")).rejects.toThrow(
+      ERROR_TIPS.strongPasswordRuleReg
+    );
+    await expect(run(passwordRule, "abcd1234!")).rejects.toThrow(
+      ERROR_TIPS.strongPasswordRuleReg
+    );
+    await expect(run(passwordRule, "Abcd1234!")).resolves.toBeUndefined();
+    await expect(
+      run(passwordRule, `Abcd1234!${"x".repeat(23)}`)
+    ).resolves.toBeUndefined();
+    await expect(
+      run(passwordRule, `Abcd1234!${"x".repeat(24)}`)
+    ).rejects.toThrow(ERROR_TIPS.strongPasswordRuleReg);
   });
 
   it("login captcha validator enforces missing and incomplete values", async () => {

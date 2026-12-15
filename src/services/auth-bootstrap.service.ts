@@ -124,15 +124,40 @@ export async function resetBusinessContextForCompanyChange() {
   usePermissionStoreHook().clearAllCachePage();
 }
 
-async function ensureCompanyContextReady() {
+async function ensureCompanyContextReady(preloadedCompanies?: CompanyOption[]) {
   const companyStore = useCurrentCompanyStoreHook();
-  const companies = await companyStore.fetchAvailableCompanies();
+  let companies: CompanyOption[];
+
+  // LA-06: reuse the companies list returned by /auth/login to avoid an
+  // extra GET /auth/current-company round trip. Fall back when absent/empty.
+  if (preloadedCompanies && preloadedCompanies.length > 0) {
+    companies = preloadedCompanies.filter(
+      c =>
+        c &&
+        typeof c.uid === "string" &&
+        c.uid.length > 0 &&
+        typeof c.name === "string"
+    );
+    if (companies.length > 0) {
+      companyStore.setAvailableCompanies(companies);
+      if (companies.length === 1) {
+        companyStore.setCurrentCompany({
+          companyName: companies[0].name,
+          companyId: companies[0].uid
+        });
+      }
+    } else {
+      companies = await companyStore.fetchAvailableCompanies();
+    }
+  } else {
+    companies = await companyStore.fetchAvailableCompanies();
+  }
 
   if (companies.length === 0) {
     throw new Error("当前用户没有可用公司，请联系管理员");
   }
 
-  // 单公司：fetch 已写入本地；零弹窗
+  // 单公司：上面已写入本地；零弹窗
   if (companies.length === 1) {
     return;
   }
@@ -199,12 +224,15 @@ async function redirectToTopMenu() {
  * - 初始化动态路由（后端 async-routes -> meta.auths -> 按钮权限）
  * - 跳转到顶级菜单
  */
-export async function completeLogin(tokenPayload?: SetTokenPayload) {
+export async function completeLogin(
+  tokenPayload?: SetTokenPayload,
+  options?: { companies?: CompanyOption[] }
+) {
   try {
     resetUiForContextChange();
     if (tokenPayload) setToken(tokenPayload);
 
-    await ensureCompanyContextReady();
+    await ensureCompanyContextReady(options?.companies);
     await resetBusinessContextForCompanyChange();
     await ensureStoreContextReady();
     await initRouter();

@@ -3,10 +3,9 @@ import { ref, onMounted, onUnmounted } from "vue";
 import Motion from "../utils/motion";
 import ReQrcode from "@/components/ReQrcode";
 import { useUserStoreHook } from "@/store/modules/user";
-import { getWxQrLoginUrlApi, wxQrCallbackApi } from "@/api/auth";
+import { getWxQrLoginUrlApi } from "@/api/auth";
 import { message, authLogger } from "@/utils";
 import { completeLogin } from "@/services";
-import type { SetTokenPayload } from "@/utils/auth";
 
 const qrContent = ref("");
 const loading = ref(false);
@@ -62,20 +61,30 @@ async function checkUrlCallback() {
   if (code && urlState) {
     loading.value = true;
     try {
+      // LA-09: go through the store action so QR login shares token storage
+      // and HttpOnly Cookie session validation with password/passkey login.
+      const store = useUserStoreHook();
+      const isRemember = store.isRemember;
       const {
         code: resCode,
-        data,
-        msg
-      } = await wxQrCallbackApi({
+        msg,
+        data
+      } = await store.loginByQrCallback({
         code,
         state: urlState,
-        isRemember: useUserStoreHook().isRemember
+        isRemember,
+        ...(isRemember ? { rememberDays: Number(store.loginDay) } : {})
       });
 
-      if (resCode === 200 && data) {
+      if (resCode === 200) {
         // 清除 URL 参数
         window.history.replaceState({}, "", window.location.pathname);
-        await completeLogin(data as unknown as SetTokenPayload);
+        const companies = data?.companies;
+        if (companies && companies.length > 0) {
+          await completeLogin(undefined, { companies });
+        } else {
+          await completeLogin();
+        }
         message("登录成功", { type: "success" });
       } else {
         message(msg || "登录失败", { type: "error" });

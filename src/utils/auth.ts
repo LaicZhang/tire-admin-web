@@ -37,7 +37,9 @@ export interface DataInfo<T> {
 }
 
 export type SetTokenPayload = Pick<DataInfo<Date>, "accessToken"> &
-  Partial<Omit<DataInfo<Date>, "accessToken">>;
+  Partial<Omit<DataInfo<Date>, "accessToken" | "expires">> & {
+    expires?: Date | string;
+  };
 
 export interface CurrentCompanyInfo {
   companyName?: string;

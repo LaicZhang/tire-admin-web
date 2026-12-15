@@ -15,11 +15,17 @@ export type LoginDto =
       /** 图形验证码（密码登录时必填） */
       captchaCode?: string;
       isRemember: boolean;
+      /** LA-11: 记住我天数（1/7/30），仅 isRemember=true 时生效 */
+      rememberDays?: number;
     }
   | {
       username: string;
       code: string;
+      /** 图形验证码（短信验证码登录时必填，后端 ValidateIf password || code） */
+      captchaCode: string;
       isRemember: boolean;
+      /** LA-11: 记住我天数（1/7/30），仅 isRemember=true 时生效 */
+      rememberDays?: number;
     };
 
 /** 刷新 Token 请求参数 */
@@ -273,13 +279,6 @@ export const getUpdateHistoryApi = (index: number) => {
 
 // ============ 微信登录相关 ============
 
-/** 微信小程序登录 */
-export const wxLoginApi = (data: { jsCode: string; isRemember: boolean }) => {
-  return http.request<CommonResult>("post", baseUrlApi("/auth/wx-login"), {
-    data
-  });
-};
-
 /** 绑定微信账号 */
 export const wxBindApi = (data: {
   jsCode: string;
@@ -321,6 +320,7 @@ export const wxQrCallbackApi = (params: {
   code: string;
   state: string;
   isRemember?: boolean;
+  rememberDays?: number;
 }) => {
   return http.request<UserResult>(
     "get",

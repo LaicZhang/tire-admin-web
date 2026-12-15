@@ -23,8 +23,12 @@ export type UserResult = {
     accessToken: string;
     /** 用于调用刷新`accessToken`的接口时所需的`token` */
     refreshToken: string;
-    /** `accessToken`的过期时间（格式'xxxx/xx/xx xx:xx:xx'） */
-    expires: Date;
+    /** `accessToken`的过期时间（ISO 8601，与 /auth/session.expiresAt 一致） */
+    expires: Date | string;
+    /** LA-06: enabled company memberships returned by login */
+    companies?: Array<{ uid: string; name: string }>;
+    /** True when the user has 2+ live memberships and must pick a company */
+    requiresCompanySelection?: boolean;
   };
 };
 

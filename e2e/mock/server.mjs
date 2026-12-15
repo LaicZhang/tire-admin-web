@@ -883,6 +883,13 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (
+      method === "GET" &&
+      pathname === "/api/v1/auth/passkey/capabilities"
+    ) {
+      return sendJson(res, 200, ok({ enabled: true }));
+    }
+
+    if (
       method === "POST" &&
       pathname === "/api/v1/auth/passkey/login/options"
     ) {

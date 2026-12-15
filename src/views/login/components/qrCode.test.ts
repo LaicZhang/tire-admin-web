@@ -3,16 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import QrCode from "./qrCode.vue";
 import { completeLogin } from "@/services";
-import { getWxQrLoginUrlApi, wxQrCallbackApi } from "@/api/auth";
+import { getWxQrLoginUrlApi } from "@/api/auth";
 import { message } from "@/utils";
 
 const mocks = vi.hoisted(() => ({
-  setCurrentPage: vi.fn()
+  setCurrentPage: vi.fn(),
+  loginByQrCallback: vi.fn()
 }));
 
 vi.mock("@/api/auth", () => ({
-  getWxQrLoginUrlApi: vi.fn(),
-  wxQrCallbackApi: vi.fn()
+  getWxQrLoginUrlApi: vi.fn()
 }));
 
 vi.mock("@/services", () => ({
@@ -33,7 +33,8 @@ vi.mock("@/utils", async () => {
 vi.mock("@/store/modules/user", () => ({
   useUserStoreHook: vi.fn(() => ({
     setCurrentPage: mocks.setCurrentPage,
-    isRemember: false
+    isRemember: false,
+    loginByQrCallback: mocks.loginByQrCallback
   }))
 }));
 
@@ -77,7 +78,7 @@ describe("qrCode login", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.mocked(getWxQrLoginUrlApi).mockReset();
-    vi.mocked(wxQrCallbackApi).mockReset();
+    mocks.loginByQrCallback.mockReset();
     vi.mocked(completeLogin).mockReset();
     vi.mocked(message).mockReset();
     mocks.setCurrentPage.mockReset();
@@ -123,7 +124,7 @@ describe("qrCode login", () => {
         expiresIn: 60
       }
     });
-    vi.mocked(wxQrCallbackApi).mockResolvedValue({
+    mocks.loginByQrCallback.mockResolvedValue({
       code: 200,
       msg: "",
       data: {
@@ -149,18 +150,12 @@ describe("qrCode login", () => {
 
     await flushPromises();
 
-    expect(wxQrCallbackApi).toHaveBeenCalledWith({
+    expect(mocks.loginByQrCallback).toHaveBeenCalledWith({
       code: "wx-code",
       state: "wx-state",
       isRemember: false
     });
-    expect(completeLogin).toHaveBeenCalledWith({
-      accessToken: "token",
-      refreshToken: "refresh-token",
-      username: "alice",
-      roles: ["admin"],
-      expires: new Date("2026-03-10T00:00:00.000Z")
-    });
+    expect(completeLogin).toHaveBeenCalledWith();
     expect(replaceStateSpy).toHaveBeenCalledWith({}, "", "/login");
     expect(message).toHaveBeenCalledWith("登录成功", { type: "success" });
   });

@@ -39,9 +39,19 @@ export interface PasskeyLoginPayload {
   challengeId: string;
   response: AuthenticationResponseJSON;
   isRemember?: boolean;
+  rememberDays?: number;
 }
 
-/** Public probe: succeeds only when the backend enabled WebAuthn. */
+/** LA-08: side-effect-free public probe (does not create challenge / consume login throttle). */
+export const getPasskeyCapabilities = () =>
+  http.request<CommonResult<{ enabled: boolean }>>(
+    "get",
+    baseUrlApi("/auth/passkey/capabilities"),
+    undefined,
+    { skipAuth: true }
+  );
+
+/** Start a login ceremony; call only after user clicks passkey login. */
 export const getPasskeyLoginOptions = () =>
   http.request<CommonResult<PasskeyLoginChallenge>>(
     "post",
