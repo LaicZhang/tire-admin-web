@@ -27,7 +27,11 @@ import { createPendingQueue } from "./pending-queue";
 import { ensureIdempotencyKey } from "./idempotency";
 import { registerAuthInterceptor } from "./interceptors/auth";
 import { registerCsrfInterceptor } from "./interceptors/csrf";
-import { createRetryInterceptor } from "./interceptors/retry";
+import {
+  createRetryInterceptor,
+  shouldRetry as baseShouldRetry,
+  getRetryDelay
+} from "./interceptors/retry";
 import { createCookieAuthInterceptor } from "./interceptors/cookie-auth";
 
 // 相关配置请参考：www.axios-js.com/zh-cn/docs/#axios-request-config-1
@@ -99,31 +103,13 @@ export function normalizePaginatedApiEnvelope<T extends ApiEnvelopeWithData>(
 }
 
 /**
- * 判断是否应该重试请求
- * 仅对网络错误和幂等请求进行重试
+ * 判断是否应该重试请求。
+ * 复用拦截器的单一实现，并额外排除致命配置错误（该错误不应重试）。
  */
-export const shouldRetry = (error: AxiosError): boolean => {
-  if (error.code === fatalApiConfigErrorCode) return false;
-  // 仅重试 GET/HEAD/OPTIONS 等幂等请求
-  const idempotentMethods = ["get", "head", "options"];
-  const method = error.config?.method?.toLowerCase() || "";
-  if (!idempotentMethods.includes(method)) return false;
+export const shouldRetry = (error: AxiosError): boolean =>
+  baseShouldRetry(error, [fatalApiConfigErrorCode]);
 
-  // 网络错误或超时时重试
-  return (
-    !error.response ||
-    error.code === "ECONNABORTED" ||
-    error.code === "ERR_NETWORK" ||
-    error.message.includes("timeout")
-  );
-};
-
-/**
- * 指数退避延迟
- */
-export const getRetryDelay = (retryCount: number): number => {
-  return Math.min(1000 * Math.pow(2, retryCount), 10000);
-};
+export { getRetryDelay };
 
 function logoutViaUserStore(): void {
   void import("@/store/modules/user").then(mod => {
