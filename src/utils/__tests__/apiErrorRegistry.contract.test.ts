@@ -73,6 +73,7 @@ const contractModulePath = path.join(
   adminRoot,
   "src",
   "utils",
+  "error",
   "apiErrorContract.ts"
 );
 

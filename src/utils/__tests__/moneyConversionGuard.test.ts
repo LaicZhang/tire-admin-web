@@ -25,7 +25,7 @@ const STRICT_PATH_PREFIXES = [
  * Remove entries when those files migrate to fenToYuan / fenToYuanNumber / yuanToFen.
  */
 const ALLOWED_AMOUNT_BARE_FILES = new Set([
-  "utils/formatMoney.ts", // helpers themselves
+  "utils/money/formatMoney.ts", // helpers themselves
   "views/business/finance/income/IncomeForm.vue",
   "views/business/finance/transfer/index.vue",
   "views/data/initialStock/index.vue",
@@ -115,7 +115,7 @@ describe("UI-003 money conversion guard", () => {
     for (const file of files) {
       const rel = relFromSrc(file);
       if (!isStrict(rel)) continue;
-      if (rel === "utils/formatMoney.ts") continue;
+      if (rel === "utils/money/formatMoney.ts") continue;
       const content = fs.readFileSync(file, "utf8");
       for (const hit of findBareAmountHits(content)) {
         violations.push(`${rel}:${hit.line}: ${hit.text}`);
@@ -129,7 +129,7 @@ describe("UI-003 money conversion guard", () => {
     for (const file of files) {
       const rel = relFromSrc(file);
       if (isStrict(rel)) continue;
-      if (rel === "utils/formatMoney.ts") continue;
+      if (rel === "utils/money/formatMoney.ts") continue;
       const content = fs.readFileSync(file, "utf8");
       const hits = findBareAmountHits(content);
       if (hits.length === 0) continue;
@@ -150,7 +150,7 @@ describe("UI-003 money conversion guard", () => {
 
   it("whitelist entries still exist (avoid stale allowlist drift)", () => {
     for (const rel of ALLOWED_AMOUNT_BARE_FILES) {
-      if (rel === "utils/formatMoney.ts") {
+      if (rel === "utils/money/formatMoney.ts") {
         expect(fs.existsSync(path.join(SRC_ROOT, rel))).toBe(true);
         continue;
       }

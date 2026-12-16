@@ -1,13 +1,2 @@
-import type { Emitter } from "mitt";
-import mitt from "mitt";
-
-/** 全局公共事件需要在此处添加类型 */
-type Events = {
-  openPanel: void;
-  tagViewsChange: string;
-  tagViewsShowModel: string;
-  logoChange: boolean;
-  changLayoutRoute: string;
-};
-
-export const emitter: Emitter<Events> = mitt<Events>();
+// 兼容层：实现已迁移至 ./ui/mitt.ts
+export * from "./ui/mitt";

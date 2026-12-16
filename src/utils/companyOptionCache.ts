@@ -1,6 +1,2 @@
-export function getCompanyScopedOptionKey(
-  optionKey: string,
-  companyId: string
-): string {
-  return companyId ? `${optionKey}:company:${companyId}` : optionKey;
-}
+// 兼容层：实现已迁移至 ./config/companyOptionCache.ts
+export * from "./config/companyOptionCache";
