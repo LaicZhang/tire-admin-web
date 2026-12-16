@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getOrderTypeList, ORDER_TYPE } from "./const";
+import { getOrderTypeList, ORDER_TYPE } from "../const";
 
 describe("utils/const order types", () => {
   it("exposes supplier claim order for privileged roles", () => {
