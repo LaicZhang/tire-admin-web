@@ -8,14 +8,15 @@
 
 ```
 utils/
-├── index.ts            # 统一导出（稳定公共 API）
-├── __tests__/          # 全部单元测试（与实现同目录的测试也归此）
+├── index.ts            # 统一导出：全部 42 个稳定模块（副作用模块除外）
+├── __tests__/          # 跨模块测试与守卫测试（36 个）
 │
 ├── auth/               # 认证与会话：token、SSO、CSRF、安全
 │   ├── auth.ts         认证状态、UserInfo、token 读写（兼容层 auth.ts）
 │   ├── authConfig.ts   HttpOnly Cookie / CSRF / 记住我配置（兼容层 auth-config.ts）
 │   ├── sso.ts          URL SSO 载荷解析
-│   └── security.ts     安全相关工具
+│   ├── security.ts     安全相关工具（文件 SHA-256 等）
+│   └── sha256.ts       纯 JS SHA-256 实现，供 security 使用（无根兼容层）
 ├── error/              # 错误契约与提示：信封解析、统一错误、运行时错误
 │   ├── apiErrorContract.ts  后端错误码契约解析（纯函数）
 │   ├── apiResponse.ts       assertApiSuccess / ApiResponseError
@@ -56,8 +57,8 @@ utils/
 │   ├── uid.ts           createUid
 │   └── mock.ts          随机数据
 ├── config/             # 常量与业务配置：订单类型、分页、订阅计划
-│   ├── const.ts         ORDER_TYPE、StaticImageTypeEnum、getOrderTypeList
-│   ├── constants.ts     分页大小常量
+│   ├── const.ts         业务枚举：ORDER_TYPE、StaticImageTypeEnum、getOrderTypeList
+│   ├── constants.ts     分页大小常量（与 const.ts 职责不同，勿混淆）
 │   ├── companyPlan.ts   订阅计划展示与兑换失败分类
 │   ├── companyOptionCache.ts 公司维度的选项缓存 key
 │   ├── analysisRole.ts  分析页角色可见性
@@ -70,15 +71,29 @@ utils/
 └── progress/           # NProgress 封装
 ```
 
+每个领域目录（含 http / localforage / progress）都提供 `index.ts` 领域 barrel，
+可直接 `import { ... } from "@/utils/<领域>"`；副作用模块不计入 barrel。
+
+## 测试布局
+
+测试分两类目录，刻意并存：
+
+- `utils/__tests__/`（36 个）：跨模块测试与源码级守卫测试，如金额裸乘除扫描、
+  错误码契约与后端注册表一致性校验。
+- `utils/http/__tests__/`、`utils/http/interceptors/__tests__/`、
+  `utils/validation/__tests__/`（共 13 个）：与实现同目录的领域行为测试，就近维护。
+
+新增纯领域行为测试可跟随实现；涉及跨模块约束或源码扫描的放根 `__tests__/`。
+
 ## 使用方式
 
 ```typescript
-// 推荐：统一 barrel（稳定 API）
-import { message, formatDate, getToken } from "@/utils";
+// 推荐：统一 barrel（覆盖全部稳定模块）
+import { message, formatDate, getToken, fenToYuan, handleTree } from "@/utils";
 
-// 领域导入（更明确，推荐用于业务代码）
-import { fenToYuan } from "@/utils/money/formatMoney";
-import { isApiEnvelope } from "@/utils/error/apiErrorContract";
+// 领域导入（更明确，推荐用于需要缩小依赖面的场景）
+import { fenToYuan } from "@/utils/money";
+import { isApiEnvelope } from "@/utils/error";
 import { http } from "@/utils/http";
 
 // 历史路径仍可用（兼容层，逐步迁移）
@@ -87,11 +102,14 @@ import { fenToYuan } from "@/utils/formatMoney";
 
 ## 约定
 
-1. **新增实现放领域目录**，并在根 `index.ts` 中按需导出稳定 API。
+1. **新增实现放领域目录**，加根兼容层后同步补到根 `index.ts`（barrel 已覆盖全部稳定模块）。
 2. **兼容层不写业务逻辑**，只做 `export *` 重导出；重命名/迁移时保留旧路径。
 3. 副作用模块（如 `globalPolyfills`）不放进 barrel，由入口显式导入。
-4. 测试统一放 `__tests__/`，命名 `*.test.ts` 或 `*.spec.ts`。
+4. 测试按上一节分类放置，命名 `*.test.ts` 或 `*.spec.ts`。
 5. 公共函数保留 JSDoc；纯函数与副作用模块分离。
+6. barrel **不导出 `auth-config`**：其 4 个符号已由 `auth` 兼容层 re-export（打破循环依赖），
+   重复导出会造成 TS 歧义。`print` / `propTypes` 的 default 导出也不经 barrel 透传。
+7. 新增领域模块时同步补进该领域的 `index.ts`；领域 barrel 只做 re-export，不写逻辑。
 
 ## 守卫测试（改动前必读）
 

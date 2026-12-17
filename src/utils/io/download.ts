@@ -154,6 +154,30 @@ function normalizeMime(type: string): string {
 }
 
 /**
+ * 延迟加载消息模块，避免下载工具初始化时把 element-plus 拉进同步依赖图。
+ * 保持动态 import 也便于测试通过 vi.mock("@/utils/message") 拦截。
+ */
+function showDownloadMessage(text: string, type: "success" | "error"): void {
+  void import("@/utils/message").then(({ message }) => {
+    message(text, { type });
+  });
+}
+
+function notifyDownloadFailure(error: unknown): void {
+  const text =
+    error instanceof Error && error.message ? error.message : "下载失败";
+  showDownloadMessage(text, "error");
+}
+
+/** 在扩展名前追加时间戳，例如 report.xlsx → report_1700000000000.xlsx */
+function withTimestampSuffix(filename: string): string {
+  const dot = filename.lastIndexOf(".");
+  const name = dot > 0 ? filename.slice(0, dot) : filename;
+  const ext = dot > 0 ? filename.slice(dot) : "";
+  return `${name}_${Date.now()}${ext}`;
+}
+
+/**
  * 校验 Blob/响应 Content-Type 是否允许落盘。
  * @throws Error 当类型被拒绝或不在 allowlist/期望前缀内
  */
@@ -220,13 +244,7 @@ export function downloadBlob(
     let finalFilename =
       sanitizeDownloadFilename(filename) || `download_${Date.now()}`;
     if (options?.addTimestamp) {
-      const ext = finalFilename.includes(".")
-        ? finalFilename.substring(finalFilename.lastIndexOf("."))
-        : "";
-      const nameWithoutExt = finalFilename.includes(".")
-        ? finalFilename.substring(0, finalFilename.lastIndexOf("."))
-        : finalFilename;
-      finalFilename = `${nameWithoutExt}_${Date.now()}${ext}`;
+      finalFilename = withTimestampSuffix(finalFilename);
     }
 
     link.download = finalFilename;
@@ -238,17 +256,11 @@ export function downloadBlob(
     window.URL.revokeObjectURL(url);
 
     if (options?.showMessage) {
-      import("@/utils/message").then(({ message }) => {
-        message("下载成功", { type: "success" });
-      });
+      showDownloadMessage("下载成功", "success");
     }
   } catch (error) {
     logger.error("下载文件失败:", error);
-    import("@/utils/message").then(({ message }) => {
-      const text =
-        error instanceof Error && error.message ? error.message : "下载失败";
-      message(text, { type: "error" });
-    });
+    notifyDownloadFailure(error);
     throw error;
   }
 }
@@ -266,11 +278,7 @@ export async function downloadFromRequest(
     downloadBlob(blob, filename, options);
   } catch (error) {
     logger.error("下载请求失败:", error);
-    import("@/utils/message").then(({ message }) => {
-      const text =
-        error instanceof Error && error.message ? error.message : "下载失败";
-      message(text, { type: "error" });
-    });
+    notifyDownloadFailure(error);
     throw error;
   }
 }
@@ -308,9 +316,7 @@ export async function downloadFromUrl(
       document.body.removeChild(link);
 
       if (options?.showMessage) {
-        import("@/utils/message").then(({ message }) => {
-          message("下载成功", { type: "success" });
-        });
+        showDownloadMessage("下载成功", "success");
       }
       return;
     }
@@ -356,11 +362,7 @@ export async function downloadFromUrl(
     });
   } catch (error) {
     logger.error("从 URL 下载失败:", error);
-    import("@/utils/message").then(({ message }) => {
-      const text =
-        error instanceof Error && error.message ? error.message : "下载失败";
-      message(text, { type: "error" });
-    });
+    notifyDownloadFailure(error);
     throw error;
   }
 }
@@ -373,5 +375,5 @@ export function generateFilenameWithTimestamp(
   extension: string = ".xlsx"
 ): string {
   const ext = extension.startsWith(".") ? extension : `.${extension}`;
-  return `${baseName}_${Date.now()}${ext}`;
+  return withTimestampSuffix(`${baseName}${ext}`);
 }
