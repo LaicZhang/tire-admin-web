@@ -29,8 +29,11 @@ import { ALL_LIST, localForage, message, handleApiError } from "@/utils";
 import { fieldRules } from "@/utils/validation/fieldRules";
 import { formatMoneyFromFen, yuanToFen } from "@/utils/formatMoney";
 import { useCurrentCompanyStoreHook } from "@/store/modules/company";
+import { useConfirmDialog } from "@/composables/useConfirmDialog";
 
 defineOptions({ name: "ServiceWorkOrder" });
+
+const { confirm } = useConfirmDialog();
 
 const STATUS_LABEL: Record<ServiceWorkOrderStatus, string> = {
   DRAFT: "草稿",
@@ -401,6 +404,12 @@ async function removeLine(lineUid: string) {
 
 async function generateSaleOrder() {
   if (!current.value) return;
+  const ok = await confirm(
+    "转单后销售单金额将按客户价格表重新计算，可能与工单报价不同，是否继续？",
+    "生成销售单",
+    { type: "warning" }
+  );
+  if (!ok) return;
   try {
     const { code, data, msg } = await generateSaleOrderFromWorkOrderApi(
       current.value.uid

@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => {
     addPackage: vi.fn(),
     removeLine: vi.fn(),
     generate: vi.fn(),
+    confirm: vi.fn().mockResolvedValue(true),
     checkout: vi.fn(),
     stores: vi.fn(),
     tires: vi.fn(),
@@ -36,6 +37,9 @@ vi.mock("@/utils/localforage", () => ({
       mocks.cache.set(key, value);
     })
   })
+}));
+vi.mock("@/composables/useConfirmDialog", () => ({
+  useConfirmDialog: () => ({ confirm: mocks.confirm })
 }));
 vi.mock("@/api/business/service-work-order", () => ({
   getServiceWorkOrderListApi: mocks.list,
@@ -475,6 +479,27 @@ describe("service work order page", () => {
       "生成销售单失败"
     );
     expect(mocks.error).toHaveBeenCalledWith(expect.any(Error), "收银失败");
+    wrapper.unmount();
+  });
+
+  it("requires confirmation before generating a sale order", async () => {
+    const wrapper = await mountPage();
+    await settle();
+    const vm = state(wrapper);
+    vm.current = order();
+
+    mocks.confirm.mockResolvedValueOnce(false);
+    await vm.generateSaleOrder();
+    expect(mocks.confirm).toHaveBeenCalledWith(
+      expect.stringContaining("按客户价格表重新计算"),
+      "生成销售单",
+      { type: "warning" }
+    );
+    expect(mocks.generate).not.toHaveBeenCalled();
+
+    mocks.confirm.mockResolvedValueOnce(true);
+    await vm.generateSaleOrder();
+    expect(mocks.generate).toHaveBeenCalledWith("order-1");
     wrapper.unmount();
   });
 
