@@ -1,10 +1,14 @@
 import { formatMoneyFromFen } from "@/utils/formatMoney";
+import type { WriteOffOrder } from "@/api/business/writeOff";
 
 export const columns: TableColumnList = [
   {
     label: "核销单号",
     prop: "uid",
-    minWidth: 180
+    minWidth: 180,
+    // docNo 优先，存量单回退内部 number / uid；与其余订单口径一致
+    formatter: ({ docNo, number, uid }: WriteOffOrder) =>
+      docNo || String(number ?? "") || uid
   },
   {
     label: "核销类型",

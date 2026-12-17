@@ -6,7 +6,12 @@ export const columns: TableColumnList = [
     label: "单据编号",
     prop: "number",
     width: 180,
-    cellRenderer: ({ row }) => <span class="text-primary">#{row.number}</span>
+    // docNo 优先，存量单回退内部 number；与 transfer/inbound 等模块口径一致
+    cellRenderer: ({ row }) => (
+      <span class="text-primary">
+        {row.docNo || String(row.number ?? "") || row.uid}
+      </span>
+    )
   },
   {
     label: "状态",

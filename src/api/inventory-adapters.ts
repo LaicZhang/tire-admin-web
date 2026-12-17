@@ -785,7 +785,7 @@ export function mapCostAdjustToInventoryDocument(
   return {
     id: item.id,
     uid: item.uid,
-    orderNumber: String(item.number),
+    orderNumber: getOrderNumber(item.docNo, item.number, item.uid),
     type: DocumentType.COST_ADJUST,
     status: toDocumentStatus(item.isApproved, item.rejectReason),
     isApproved: item.isApproved,

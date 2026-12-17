@@ -21,6 +21,8 @@ export interface CostAdjustOrder {
   id: number;
   uid: string;
   number: bigint;
+  /** 规则单号（CA-YYYYMMDD-NNNN）；存量单为 null，展示时回退到 number */
+  docNo?: string | null;
   reason?: string;
   desc?: string;
   isApproved: boolean;

@@ -7,8 +7,11 @@ export const columns: TableColumnList = [
     prop: "number",
     width: 180,
     fixed: "left",
+    // docNo 优先，存量单回退内部 number；与 transfer/inbound 等模块口径一致
     cellRenderer: ({ row }) => (
-      <span class="text-primary font-medium">#{row.number}</span>
+      <span class="text-primary font-medium">
+        {row.docNo || String(row.number ?? "") || row.uid}
+      </span>
     )
   },
   {

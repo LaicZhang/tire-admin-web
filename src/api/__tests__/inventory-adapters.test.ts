@@ -590,6 +590,20 @@ describe("inventory adapters", () => {
     expect(
       mapCostAdjustToInventoryDocument({
         id: 2,
+        uid: "cost-1",
+        number: 88n,
+        docNo: "CA-20261217-0001",
+        isApproved: false,
+        isLocked: false,
+        totalAdjustAmount: 12n,
+        createdAt: "2026-05-03",
+        details: [],
+        operator: { name: "Op" }
+      }).orderNumber
+    ).toBe("CA-20261217-0001");
+    expect(
+      mapCostAdjustToInventoryDocument({
+        id: 2,
         uid: "cost-2",
         number: 1n,
         isApproved: false,

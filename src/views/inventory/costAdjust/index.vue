@@ -166,7 +166,7 @@ const handleDelete = async (row: CostAdjustOrder) => {
 
 const handleApprove = async (row: CostAdjustOrder) => {
   const ok = await confirm(
-    `确认审核成本调整单 #${row.number}?审核后将更新相关商品的库存成本。`,
+    `确认审核成本调整单 ${row.docNo || row.number}?审核后将更新相关商品的库存成本。`,
     "确认审核",
     { type: "warning" }
   );
@@ -183,7 +183,7 @@ const handleApprove = async (row: CostAdjustOrder) => {
 
 const handleReverseAudit = async (row: CostAdjustOrder) => {
   const ok = await confirm(
-    `确认反审核成本调整单 #${row.number}？这会尝试恢复库存成本。`,
+    `确认反审核成本调整单 ${row.docNo || row.number}？这会尝试恢复库存成本。`,
     "确认反审核",
     { type: "warning" }
   );

@@ -24,6 +24,10 @@ export interface WriteOffOrderDto {
 export interface WriteOffOrder extends WriteOffOrderDto {
   id: number;
   uid: string;
+  /** 内部单号（bigint，雪花号），仅用于回退展示与排序 */
+  number?: bigint;
+  /** 规则单号（WO-YYYYMMDD-NNNN）；存量单为 null，展示时回退到 number */
+  docNo?: string | null;
   isApproved: boolean;
   isReversed: boolean;
   operatorId: string;
