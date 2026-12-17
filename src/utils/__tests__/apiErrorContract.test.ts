@@ -122,6 +122,29 @@ describe("apiErrorContract: resolveApiError", () => {
     expect(resolved.errorCode).toBe("HTTP_429");
   });
 
+  it("orders 域 404 新码（RESOURCE.*_NOT_FOUND）按族识别，无需逐码枚举", () => {
+    // 2026-12-17 orders 域把 SYSTEM.DB_RECORD_NOT_FOUND 收敛到 8 个域内码；
+    // 契约按 DOMAIN.REASON 族解析，新增码无需前端改动。
+    const orderNotFoundCodes = [
+      "RESOURCE.CLAIM_ORDER_NOT_FOUND",
+      "RESOURCE.ORDER_NOT_FOUND",
+      "RESOURCE.PURCHASE_INBOUND_NOT_FOUND",
+      "RESOURCE.PURCHASE_ORDER_NOT_FOUND",
+      "RESOURCE.SALE_ORDER_NOT_FOUND",
+      "RESOURCE.SUPPLIER_CLAIM_ORDER_NOT_FOUND",
+      "RESOURCE.SURPLUS_ORDER_NOT_FOUND",
+      "RESOURCE.TRANSFER_ORDER_NOT_FOUND"
+    ];
+    for (const errorCode of orderNotFoundCodes) {
+      expect(isDomainErrorCode(errorCode)).toBe(true);
+      const resolved = resolveApiError(failureEnvelope(404, errorCode), {
+        status: 404
+      });
+      expect(resolved.errorCode).toBe(errorCode);
+      expect(resolved.errorCodeSource).toBe("errorCode");
+    }
+  });
+
   it("业务码（非 HTTP 状态）：code 不落在 400-599 时按 errorCode 判定", () => {
     const resolved = resolveApiError(
       {
