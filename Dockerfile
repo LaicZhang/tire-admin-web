@@ -1,4 +1,4 @@
-FROM node:26.13.0-alpine AS build-stage
+FROM node:26.15.1 AS build-stage
 
 WORKDIR /app
 RUN npm install -g pnpm@12.18.0
